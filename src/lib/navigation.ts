@@ -39,7 +39,6 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/projects",
     icon: "projects",
     group: "Operations",
-    phaseLabel: "Phase 2",
   },
   {
     id: "clients",
@@ -47,7 +46,6 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/clients",
     icon: "clients",
     group: "Operations",
-    phaseLabel: "Phase 2",
   },
   {
     id: "vault",

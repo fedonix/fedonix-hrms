@@ -22,13 +22,26 @@ function formatUtcTimestamp(iso: string): string {
 }
 
 function getActionTone(action: string) {
-  if (action.includes("FAILED") || action.includes("RATE_LIMITED") || action.includes("DEACTIVATED")) {
+  if (
+    action.includes("FAILED") ||
+    action.includes("RATE_LIMITED") ||
+    action.includes("DEACTIVATED")
+  ) {
     return "danger" as const;
   }
-  if (action.includes("SUCCESS") || action.includes("CREATED") || action.includes("BOOTSTRAP")) {
+  if (
+    action.includes("SUCCESS") ||
+    action.includes("CREATED") ||
+    action.includes("RESTORED") ||
+    action.includes("BOOTSTRAP")
+  ) {
     return "positive" as const;
   }
-  if (action.includes("SETTING") || action.includes("ROLE")) {
+  if (
+    action.includes("SETTING") ||
+    action.includes("ROLE") ||
+    action.includes("ARCHIVED")
+  ) {
     return "warning" as const;
   }
   return "info" as const;

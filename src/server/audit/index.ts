@@ -17,6 +17,19 @@ export const AUDIT_ACTIONS = {
   SYSTEM_SETTING_UPDATED: "SYSTEM_SETTING_UPDATED",
   CLOUDINARY_UPLOAD_SIGNED: "CLOUDINARY_UPLOAD_SIGNED",
 
+  // Phase 2 – Clients, Projects & Team Assignments
+  CLIENT_CREATED: "CLIENT_CREATED",
+  CLIENT_UPDATED: "CLIENT_UPDATED",
+  CLIENT_ARCHIVED: "CLIENT_ARCHIVED",
+  CLIENT_RESTORED: "CLIENT_RESTORED",
+  PROJECT_CREATED: "PROJECT_CREATED",
+  PROJECT_UPDATED: "PROJECT_UPDATED",
+  PROJECT_STATUS_CHANGED: "PROJECT_STATUS_CHANGED",
+  PROJECT_TEAM_UPDATED: "PROJECT_TEAM_UPDATED",
+  PROJECT_NOTES_UPDATED: "PROJECT_NOTES_UPDATED",
+  PROJECT_ARCHIVED: "PROJECT_ARCHIVED",
+  PROJECT_RESTORED: "PROJECT_RESTORED",
+
   // Future Phases – Reserved canonical event types
   CREDENTIAL_REVEALED: "CREDENTIAL_REVEALED",
   CREDENTIAL_CREATED: "CREDENTIAL_CREATED",
@@ -28,7 +41,6 @@ export const AUDIT_ACTIONS = {
   EXPENSE_VOIDED: "EXPENSE_VOIDED",
   SALARY_PAYMENT_CREATED: "SALARY_PAYMENT_CREATED",
   SALARY_PAYMENT_VOIDED: "SALARY_PAYMENT_VOIDED",
-  PROJECT_ARCHIVED: "PROJECT_ARCHIVED",
   PROJECT_DELETED: "PROJECT_DELETED",
   HANDOVER_GENERATED: "HANDOVER_GENERATED",
 } as const;
@@ -85,6 +97,7 @@ export interface AuditLogInput {
   action: AuditAction;
   entityType: string;
   entityId?: string | null;
+  projectPublicId?: string | null;
   metadata?: Record<string, unknown> | null;
   ipAddress?: string | null;
   userAgent?: string | null;
@@ -112,6 +125,9 @@ export async function writeAuditLog(
     action: input.action,
     entityType: input.entityType.slice(0, 64),
     entityId: input.entityId ? input.entityId.slice(0, 64) : null,
+    projectPublicId: input.projectPublicId
+      ? input.projectPublicId.slice(0, 26)
+      : null,
     metadataJson: scrubAuditMetadata(input.metadata),
     ipAddress: input.ipAddress ? input.ipAddress.slice(0, 45) : null,
     userAgent: input.userAgent ? input.userAgent.slice(0, 255) : null,
