@@ -1,0 +1,121 @@
+import { ulid } from "ulid";
+import { getDb, type AppDatabase } from "@/db";
+import { auditLogs, type UserRole } from "@/db/schema";
+
+export const AUDIT_ACTIONS = {
+  // Phase 1 – Authentication, Users, Bootstrap & Settings
+  AUTH_LOGIN_SUCCESS: "AUTH_LOGIN_SUCCESS",
+  AUTH_LOGIN_FAILED: "AUTH_LOGIN_FAILED",
+  AUTH_LOGIN_RATE_LIMITED: "AUTH_LOGIN_RATE_LIMITED",
+  AUTH_LOGOUT: "AUTH_LOGOUT",
+  USER_CREATED: "USER_CREATED",
+  USER_DEACTIVATED: "USER_DEACTIVATED",
+  USER_REACTIVATED: "USER_REACTIVATED",
+  USER_ROLE_CHANGED: "USER_ROLE_CHANGED",
+  USER_PASSWORD_CHANGED: "USER_PASSWORD_CHANGED",
+  SYSTEM_BOOTSTRAP_COMPLETED: "SYSTEM_BOOTSTRAP_COMPLETED",
+  SYSTEM_SETTING_UPDATED: "SYSTEM_SETTING_UPDATED",
+  CLOUDINARY_UPLOAD_SIGNED: "CLOUDINARY_UPLOAD_SIGNED",
+
+  // Future Phases – Reserved canonical event types
+  CREDENTIAL_REVEALED: "CREDENTIAL_REVEALED",
+  CREDENTIAL_CREATED: "CREDENTIAL_CREATED",
+  CREDENTIAL_UPDATED: "CREDENTIAL_UPDATED",
+  CREDENTIAL_DELETED: "CREDENTIAL_DELETED",
+  PAYMENT_CREATED: "PAYMENT_CREATED",
+  PAYMENT_VOIDED: "PAYMENT_VOIDED",
+  EXPENSE_CREATED: "EXPENSE_CREATED",
+  EXPENSE_VOIDED: "EXPENSE_VOIDED",
+  SALARY_PAYMENT_CREATED: "SALARY_PAYMENT_CREATED",
+  SALARY_PAYMENT_VOIDED: "SALARY_PAYMENT_VOIDED",
+  PROJECT_ARCHIVED: "PROJECT_ARCHIVED",
+  PROJECT_DELETED: "PROJECT_DELETED",
+  HANDOVER_GENERATED: "HANDOVER_GENERATED",
+} as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
+
+const SENSITIVE_KEY_PATTERN =
+  /password|secret|token|apikey|api_key|cipher|encrypted|plain_?value|authorization|cookie|private_?key|pdf_?password|hash/i;
+
+function sanitizeValue(value: unknown, depth = 0): unknown {
+  if (depth > 5) return "[REDACTED_DEPTH]";
+  if (value === null || value === undefined) return null;
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return value;
+  }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  if (Array.isArray(value)) {
+    return value.slice(0, 50).map((item) => sanitizeValue(item, depth + 1));
+  }
+  if (typeof value === "object") {
+    const clean: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (SENSITIVE_KEY_PATTERN.test(key)) {
+        clean[key] = "[REDACTED]";
+      } else {
+        clean[key] = sanitizeValue(val, depth + 1);
+      }
+    }
+    return clean;
+  }
+  return String(value);
+}
+
+/**
+ * Strips any secret-like keys recursively before persisting audit metadata.
+ */
+export function scrubAuditMetadata(
+  metadata?: Record<string, unknown> | null,
+): Record<string, unknown> | null {
+  if (!metadata) return null;
+  return sanitizeValue(metadata, 0) as Record<string, unknown>;
+}
+
+export interface AuditLogInput {
+  actorUserId?: number | null;
+  actorUsername?: string | null;
+  actorRole?: UserRole | string | null;
+  action: AuditAction;
+  entityType: string;
+  entityId?: string | null;
+  metadata?: Record<string, unknown> | null;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}
+
+export type AuditDbExecutor = Pick<AppDatabase, "insert">;
+
+/**
+ * Append-only audit writer. No update or delete helpers exist by design.
+ */
+export async function writeAuditLog(
+  input: AuditLogInput,
+  dbExecutor?: AuditDbExecutor,
+): Promise<string> {
+  const executor = dbExecutor ?? getDb();
+  const publicId = ulid();
+
+  await executor.insert(auditLogs).values({
+    publicId,
+    actorUserId: input.actorUserId ?? null,
+    actorUsername: input.actorUsername
+      ? input.actorUsername.slice(0, 64)
+      : null,
+    actorRole: input.actorRole ? String(input.actorRole).slice(0, 32) : null,
+    action: input.action,
+    entityType: input.entityType.slice(0, 64),
+    entityId: input.entityId ? input.entityId.slice(0, 64) : null,
+    metadataJson: scrubAuditMetadata(input.metadata),
+    ipAddress: input.ipAddress ? input.ipAddress.slice(0, 45) : null,
+    userAgent: input.userAgent ? input.userAgent.slice(0, 255) : null,
+  });
+
+  return publicId;
+}

@@ -1,0 +1,110 @@
+import { z } from "zod";
+
+if (typeof window !== "undefined") {
+  throw new Error("src/lib/env.ts must never be imported on the client.");
+}
+
+const booleanFromEnv = z
+  .string()
+  .optional()
+  .transform((val) => {
+    if (val === undefined || val === "") return true;
+    return val.toLowerCase() !== "false" && val !== "0";
+  });
+
+const intFromEnv = (fallback: number, min: number, max: number) =>
+  z
+    .string()
+    .optional()
+    .transform((val) => {
+      if (val === undefined || val === "") return fallback;
+      const parsed = Number.parseInt(val, 10);
+      return Number.isNaN(parsed) ? fallback : parsed;
+    })
+    .pipe(z.number().int().min(min).max(max));
+
+const serverEnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  APP_URL: z.string().url().default("http://localhost:3000"),
+  DATABASE_URL: z.string().optional().default(""),
+  DATABASE_SSL: booleanFromEnv,
+  DATABASE_SSL_CA: z.string().optional().default(""),
+  DATABASE_POOL_LIMIT: intFromEnv(5, 1, 20),
+  DATABASE_QUERY_TIMEOUT_MS: intFromEnv(10_000, 1_000, 60_000),
+  SESSION_SECRET: z.string().optional().default(""),
+  SESSION_MAX_AGE_DAYS: intFromEnv(7, 1, 30),
+  BOOTSTRAP_USERS_FILE: z.string().optional().default(""),
+  BOOTSTRAP_USERS_JSON: z.string().optional().default(""),
+  CLOUDINARY_CLOUD_NAME: z.string().optional().default(""),
+  CLOUDINARY_API_KEY: z.string().optional().default(""),
+  CLOUDINARY_API_SECRET: z.string().optional().default(""),
+  CLOUDINARY_UPLOAD_FOLDER_PREFIX: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : "fedonix")),
+});
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+export function getServerEnv(): ServerEnv {
+  const parsed = serverEnvSchema.safeParse(process.env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((i) => `${i.path.join(".")}: ${i.message}`)
+      .join("; ");
+    throw new Error(`Invalid server environment configuration: ${issues}`);
+  }
+  return parsed.data;
+}
+
+export function requireDatabaseUrl(): string {
+  const env = getServerEnv();
+  if (!env.DATABASE_URL || !env.DATABASE_URL.startsWith("mysql://")) {
+    throw new Error(
+      "DATABASE_URL is missing or invalid. Set a valid TiDB/MySQL connection URL (mysql://...) in .env.local.",
+    );
+  }
+  return env.DATABASE_URL;
+}
+
+export function isDatabaseConfigured(): boolean {
+  const env = getServerEnv();
+  return env.DATABASE_URL.startsWith("mysql://");
+}
+
+export function getSessionSecret(): string {
+  const env = getServerEnv();
+  if (env.SESSION_SECRET.length >= 32) {
+    return env.SESSION_SECRET;
+  }
+  if (env.NODE_ENV === "production") {
+    throw new Error(
+      "SESSION_SECRET must be set to at least 32 characters in production.",
+    );
+  }
+  return "dev-only-insecure-fallback-session-secret-change-me";
+}
+
+export interface CloudinaryConfig {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+  folderPrefix: string;
+}
+
+export function getCloudinaryConfig(): CloudinaryConfig | null {
+  const env = getServerEnv();
+  if (
+    !env.CLOUDINARY_CLOUD_NAME ||
+    !env.CLOUDINARY_API_KEY ||
+    !env.CLOUDINARY_API_SECRET
+  ) {
+    return null;
+  }
+  return {
+    cloudName: env.CLOUDINARY_CLOUD_NAME,
+    apiKey: env.CLOUDINARY_API_KEY,
+    apiSecret: env.CLOUDINARY_API_SECRET,
+    folderPrefix: env.CLOUDINARY_UPLOAD_FOLDER_PREFIX,
+  };
+}
