@@ -508,3 +508,241 @@ export async function destroyCloudinaryAsset(
     return { ok: false, error: message };
   }
 }
+
+// ---------------------------------------------------------------------------
+// Phase 7 Stage 3 — Portfolio Image Direct Upload Signing & Validation
+// ---------------------------------------------------------------------------
+
+export interface PortfolioUploadGrantPayload {
+  v: 1;
+  purpose: "portfolio_image";
+  imagePublicId: string;
+  actorUserId: number;
+  portfolioPublicId: string;
+  cloudinaryPublicId: string;
+  mimeType: (typeof ALLOWED_IMAGE_MIME_TYPES)[number];
+  fileFormat: string;
+  maxFileSizeBytes: number;
+  exp: number;
+}
+
+export interface SignedPortfolioImageUpload {
+  imagePublicId: string;
+  cloudName: string;
+  apiKey: string;
+  uploadUrl: string;
+  timestamp: number;
+  publicId: string;
+  overwrite: "false";
+  uniqueFilename: "false";
+  allowedFormats: string;
+  signature: string;
+  maxFileSizeBytes: number;
+  uploadGrantToken: string;
+  expiresAtIso: string;
+}
+
+const MIME_TO_PORTFOLIO_FORMAT: Record<
+  (typeof ALLOWED_IMAGE_MIME_TYPES)[number],
+  string
+> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+export function createPortfolioUploadGrantToken(
+  payload: PortfolioUploadGrantPayload,
+  secretOverride?: string,
+): string {
+  const secret = secretOverride ?? getSessionSecret();
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString(
+    "base64url",
+  );
+  const sig = crypto
+    .createHmac("sha256", secret)
+    .update(encoded)
+    .digest("base64url");
+  return `${encoded}.${sig}`;
+}
+
+export function verifyPortfolioUploadGrantToken(
+  token: string,
+  secretOverride?: string,
+  nowSeconds?: number,
+): PortfolioUploadGrantPayload | null {
+  if (!token || typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [encoded, providedSig] = parts;
+  if (!encoded || !providedSig) return null;
+
+  const secret = secretOverride ?? getSessionSecret();
+  const expectedSig = crypto
+    .createHmac("sha256", secret)
+    .update(encoded)
+    .digest("base64url");
+
+  const providedBuf = Buffer.from(providedSig, "utf8");
+  const expectedBuf = Buffer.from(expectedSig, "utf8");
+  if (
+    providedBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(providedBuf, expectedBuf)
+  ) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(encoded, "base64url").toString("utf8"),
+    ) as Partial<PortfolioUploadGrantPayload>;
+
+    if (
+      parsed.v !== 1 ||
+      parsed.purpose !== "portfolio_image" ||
+      typeof parsed.imagePublicId !== "string" ||
+      parsed.imagePublicId.length !== 26 ||
+      typeof parsed.actorUserId !== "number" ||
+      typeof parsed.portfolioPublicId !== "string" ||
+      parsed.portfolioPublicId.length !== 26 ||
+      typeof parsed.cloudinaryPublicId !== "string" ||
+      parsed.cloudinaryPublicId.length === 0 ||
+      !(ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(
+        parsed.mimeType ?? "",
+      ) ||
+      typeof parsed.fileFormat !== "string" ||
+      typeof parsed.maxFileSizeBytes !== "number" ||
+      typeof parsed.exp !== "number"
+    ) {
+      return null;
+    }
+
+    const now = nowSeconds ?? Math.floor(Date.now() / 1000);
+    if (parsed.exp <= now) {
+      return null;
+    }
+    return parsed as PortfolioUploadGrantPayload;
+  } catch {
+    return null;
+  }
+}
+
+export function createPortfolioImageUploadSignature(
+  params: {
+    actorUserId: number;
+    portfolioPublicId: string;
+    mimeType: (typeof ALLOWED_IMAGE_MIME_TYPES)[number];
+    imagePublicId?: string;
+  },
+  configOverride?: CloudinaryConfig | null,
+  timestampSeconds?: number,
+  grantSecretOverride?: string,
+): SignedPortfolioImageUpload | null {
+  const config =
+    configOverride !== undefined ? configOverride : getCloudinaryConfig();
+  if (!config) return null;
+
+  const timestamp = timestampSeconds ?? Math.floor(Date.now() / 1000);
+  const imagePublicId = params.imagePublicId ?? ulid();
+  const cloudinaryPublicId = `${config.folderPrefix}/portfolio/${params.portfolioPublicId}/${imagePublicId}`;
+
+  const paramsToSign: Record<string, string | number> = {
+    allowed_formats: ALLOWED_CLOUDINARY_FORMATS,
+    overwrite: "false",
+    public_id: cloudinaryPublicId,
+    timestamp,
+    unique_filename: "false",
+  };
+
+  const signature = computeCloudinarySignature(
+    paramsToSign,
+    config.apiSecret,
+    config.signatureAlgorithm ?? "sha256",
+  );
+
+  const exp = timestamp + RECEIPT_UPLOAD_GRANT_TTL_SECONDS;
+  const uploadGrantToken = createPortfolioUploadGrantToken(
+    {
+      v: 1,
+      purpose: "portfolio_image",
+      imagePublicId,
+      actorUserId: params.actorUserId,
+      portfolioPublicId: params.portfolioPublicId,
+      cloudinaryPublicId,
+      mimeType: params.mimeType,
+      fileFormat: MIME_TO_PORTFOLIO_FORMAT[params.mimeType],
+      maxFileSizeBytes: MAX_IMAGE_FILE_SIZE_BYTES,
+      exp,
+    },
+    grantSecretOverride,
+  );
+
+  return {
+    imagePublicId,
+    cloudName: config.cloudName,
+    apiKey: config.apiKey,
+    uploadUrl: `https://api.cloudinary.com/v1_1/${config.cloudName}/image/upload`,
+    timestamp,
+    publicId: cloudinaryPublicId,
+    overwrite: "false",
+    uniqueFilename: "false",
+    allowedFormats: ALLOWED_CLOUDINARY_FORMATS,
+    signature,
+    maxFileSizeBytes: MAX_IMAGE_FILE_SIZE_BYTES,
+    uploadGrantToken,
+    expiresAtIso: new Date(exp * 1000).toISOString(),
+  };
+}
+
+/**
+ * Verifies a finalized portfolio image URL matches the configured cloud,
+ * `/image/upload/`, and `<folderPrefix>/portfolio/<portfolioPublicId>/...`.
+ */
+export function isValidSignedPortfolioImageUrl(
+  secureUrl: string,
+  cloudinaryPublicId: string,
+  portfolioPublicId: string,
+  configOverride?: CloudinaryConfig | null,
+): boolean {
+  const config =
+    configOverride !== undefined ? configOverride : getCloudinaryConfig();
+  if (!config) return false;
+
+  const expectedPrefix = `${config.folderPrefix}/portfolio/${portfolioPublicId}/`;
+  if (
+    !cloudinaryPublicId ||
+    cloudinaryPublicId.includes("..") ||
+    !cloudinaryPublicId.startsWith(expectedPrefix)
+  ) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(secureUrl);
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.hostname !== "res.cloudinary.com" ||
+      parsed.search.length > 0 ||
+      parsed.hash.length > 0
+    ) {
+      return false;
+    }
+
+    const prefix = `/${config.cloudName}/image/upload/`;
+    if (!parsed.pathname.startsWith(prefix)) {
+      return false;
+    }
+
+    const remainder = decodeURIComponent(parsed.pathname.slice(prefix.length));
+    if (remainder.includes("..")) return false;
+
+    const normalizedPath = remainder.replace(/^v\d+\//, "");
+    if (normalizedPath === cloudinaryPublicId) {
+      return true;
+    }
+    const imageExtMatch = normalizedPath.match(/^(.+)\.(jpg|jpeg|png|webp)$/i);
+    return Boolean(imageExtMatch && imageExtMatch[1] === cloudinaryPublicId);
+  } catch {
+    return false;
+  }
+}

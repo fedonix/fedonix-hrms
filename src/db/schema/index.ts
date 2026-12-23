@@ -1,5 +1,24 @@
 import { sql } from "drizzle-orm";
 import {
+  HANDOVER_ITEM_TYPES,
+  HANDOVER_STATUSES,
+  HANDOVER_TRAINING_STATUSES,
+  PORTFOLIO_SHARE_TEMPLATES,
+  PORTFOLIO_STATUSES,
+} from "@/lib/constants/enums";
+export {
+  HANDOVER_ITEM_TYPES,
+  HANDOVER_STATUSES,
+  HANDOVER_TRAINING_STATUSES,
+  PORTFOLIO_SHARE_TEMPLATES,
+  PORTFOLIO_STATUSES,
+  type HandoverItemType,
+  type HandoverStatus,
+  type HandoverTrainingStatus,
+  type PortfolioShareTemplate,
+  type PortfolioStatus,
+} from "@/lib/constants/enums";
+import {
   bigint,
   boolean,
   char,
@@ -1369,6 +1388,408 @@ export const financialAttachments = mysqlTable(
     ),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Phase 7 — Website Portfolio, WhatsApp Sharing & Handovers (additive only)
+// ---------------------------------------------------------------------------
+
+/**
+ * Approved-for-public portfolio snapshot. Intentionally has NO columns for
+ * client identity, contacts, finance, internal notes, or credentials.
+ * `project_id` is an optional internal convenience link (prefill only).
+ */
+export const portfolioProjects = mysqlTable(
+  "portfolio_projects",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    projectId: bigint("project_id", { mode: "number", unsigned: true }),
+    slug: varchar("slug", { length: 120 }).notNull(),
+    title: varchar("title", { length: 120 }).notNull(),
+    tagline: varchar("tagline", { length: 160 }),
+    summary: text("summary").notNull(),
+    industry: varchar("industry", { length: 100 }),
+    publicClientLabel: varchar("public_client_label", { length: 160 }),
+    services: json("services").$type<string[]>().notNull(),
+    technologies: json("technologies").$type<string[]>().notNull(),
+    projectUrl: varchar("project_url", { length: 512 }),
+    completedOn: date("completed_on", { mode: "string" }),
+    // Plain reference (no DB FK) to avoid a circular FK with portfolio_images.
+    coverImageId: bigint("cover_image_id", { mode: "number", unsigned: true }),
+    isFeatured: boolean("is_featured").notNull().default(false),
+    displayOrder: int("display_order").notNull().default(0),
+    status: mysqlEnum("status", PORTFOLIO_STATUSES).notNull().default("DRAFT"),
+    clientApprovalConfirmed: boolean("client_approval_confirmed")
+      .notNull()
+      .default(false),
+    approvalConfirmedByUserId: bigint("approval_confirmed_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    approvalConfirmedAt: timestamp("approval_confirmed_at", { mode: "date" }),
+    publishedAt: timestamp("published_at", { mode: "date" }),
+    archivedAt: timestamp("archived_at", { mode: "date" }),
+    createdByUserId: bigint("created_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    updatedByUserId: bigint("updated_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .onUpdateNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_portfolio_public_id").on(table.publicId),
+    uniqueIndex("uq_portfolio_slug").on(table.slug),
+    uniqueIndex("uq_portfolio_project_link").on(table.projectId),
+    index("idx_portfolio_status_order").on(
+      table.status,
+      table.isFeatured,
+      table.displayOrder,
+    ),
+    index("idx_portfolio_completed_on").on(table.completedOn),
+    foreignKey({
+      columns: [table.projectId],
+      foreignColumns: [projects.id],
+      name: "fk_portfolio_project",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.approvalConfirmedByUserId],
+      foreignColumns: [users.id],
+      name: "fk_portfolio_approval_user",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.createdByUserId],
+      foreignColumns: [users.id],
+      name: "fk_portfolio_created_by",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.updatedByUserId],
+      foreignColumns: [users.id],
+      name: "fk_portfolio_updated_by",
+    }).onDelete("set null"),
+  ],
+);
+
+export const portfolioImages = mysqlTable(
+  "portfolio_images",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    portfolioProjectId: bigint("portfolio_project_id", {
+      mode: "number",
+      unsigned: true,
+    }).notNull(),
+    cloudinaryPublicId: varchar("cloudinary_public_id", {
+      length: 255,
+    }).notNull(),
+    secureUrl: varchar("secure_url", { length: 512 }).notNull(),
+    width: int("width", { unsigned: true }),
+    height: int("height", { unsigned: true }),
+    fileFormat: varchar("file_format", { length: 16 }).notNull(),
+    fileSizeBytes: int("file_size_bytes", { unsigned: true }).notNull(),
+    altText: varchar("alt_text", { length: 200 }),
+    caption: varchar("caption", { length: 200 }),
+    sortOrder: int("sort_order").notNull().default(0),
+    status: mysqlEnum("status", ATTACHMENT_STATUSES).notNull().default("ACTIVE"),
+    deleteError: varchar("delete_error", { length: 500 }),
+    deleteAttempts: smallint("delete_attempts", { unsigned: true })
+      .notNull()
+      .default(0),
+    lastDeleteAttemptAt: timestamp("last_delete_attempt_at", { mode: "date" }),
+    uploadedByUserId: bigint("uploaded_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    uploadedAt: timestamp("uploaded_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    deletedAt: timestamp("deleted_at", { mode: "date" }),
+  },
+  (table) => [
+    uniqueIndex("uq_pimg_public_id").on(table.publicId),
+    uniqueIndex("uq_pimg_cloud_pid").on(table.cloudinaryPublicId),
+    index("idx_pimg_entry_status_sort").on(
+      table.portfolioProjectId,
+      table.status,
+      table.sortOrder,
+    ),
+    foreignKey({
+      columns: [table.portfolioProjectId],
+      foreignColumns: [portfolioProjects.id],
+      name: "fk_pimg_portfolio",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.uploadedByUserId],
+      foreignColumns: [users.id],
+      name: "fk_pimg_uploaded_by",
+    }).onDelete("set null"),
+  ],
+);
+
+/**
+ * Curated public share links. Only the SHA-256 hash of the token is stored;
+ * the raw token/URL is shown once at creation or regeneration.
+ */
+export const portfolioShares = mysqlTable(
+  "portfolio_shares",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    tokenHash: char("token_hash", { length: 64 }).notNull(),
+    label: varchar("label", { length: 120 }),
+    messageTemplate: mysqlEnum("message_template", PORTFOLIO_SHARE_TEMPLATES)
+      .notNull()
+      .default("SHORT"),
+    expiresAt: timestamp("expires_at", { mode: "date" }),
+    revokedAt: timestamp("revoked_at", { mode: "date" }),
+    revokedByUserId: bigint("revoked_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    regeneratedCount: smallint("regenerated_count", { unsigned: true })
+      .notNull()
+      .default(0),
+    tokenRotatedAt: timestamp("token_rotated_at", { mode: "date" }),
+    createdByUserId: bigint("created_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex("uq_pshare_public_id").on(table.publicId),
+    uniqueIndex("uq_pshare_token_hash").on(table.tokenHash),
+    index("idx_pshare_created").on(table.createdAt),
+    foreignKey({
+      columns: [table.revokedByUserId],
+      foreignColumns: [users.id],
+      name: "fk_pshare_revoked_by",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.createdByUserId],
+      foreignColumns: [users.id],
+      name: "fk_pshare_created_by",
+    }).onDelete("set null"),
+  ],
+);
+
+export const portfolioShareItems = mysqlTable(
+  "portfolio_share_items",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    shareId: bigint("share_id", { mode: "number", unsigned: true }).notNull(),
+    portfolioProjectId: bigint("portfolio_project_id", {
+      mode: "number",
+      unsigned: true,
+    }).notNull(),
+    sortOrder: int("sort_order").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("uq_pshare_items_pair").on(
+      table.shareId,
+      table.portfolioProjectId,
+    ),
+    index("idx_pshare_items_portfolio").on(table.portfolioProjectId),
+    foreignKey({
+      columns: [table.shareId],
+      foreignColumns: [portfolioShares.id],
+      name: "fk_pshare_items_share",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.portfolioProjectId],
+      foreignColumns: [portfolioProjects.id],
+      name: "fk_pshare_items_portfolio",
+    }).onDelete("restrict"),
+  ],
+);
+
+/**
+ * One internal handover record per project. Holds NO secrets: credentials are
+ * referenced by id through handover_items only.
+ */
+export const projectHandovers = mysqlTable(
+  "project_handovers",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    projectId: bigint("project_id", { mode: "number", unsigned: true }).notNull(),
+    status: mysqlEnum("status", HANDOVER_STATUSES)
+      .notNull()
+      .default("NOT_STARTED"),
+    hostingProvider: varchar("hosting_provider", { length: 120 }),
+    hostingNotes: text("hosting_notes"),
+    domainName: varchar("domain_name", { length: 190 }),
+    domainRegistrar: varchar("domain_registrar", { length: 120 }),
+    domainExpiresOn: date("domain_expires_on", { mode: "string" }),
+    dnsNotes: text("dns_notes"),
+    trainingStatus: mysqlEnum("training_status", HANDOVER_TRAINING_STATUSES)
+      .notNull()
+      .default("PENDING"),
+    trainingDate: date("training_date", { mode: "string" }),
+    trainerName: varchar("trainer_name", { length: 120 }),
+    trainingNotes: text("training_notes"),
+    handoverNotes: text("handover_notes"),
+    clientAcceptanceNote: varchar("client_acceptance_note", { length: 500 }),
+    clientAcceptedOn: date("client_accepted_on", { mode: "string" }),
+    completedAt: timestamp("completed_at", { mode: "date" }),
+    completedByUserId: bigint("completed_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    reopenedCount: smallint("reopened_count", { unsigned: true })
+      .notNull()
+      .default(0),
+    createdByUserId: bigint("created_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    updatedByUserId: bigint("updated_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .onUpdateNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_handover_public_id").on(table.publicId),
+    uniqueIndex("uq_handover_project").on(table.projectId),
+    index("idx_handover_status_updated").on(table.status, table.updatedAt),
+    foreignKey({
+      columns: [table.projectId],
+      foreignColumns: [projects.id],
+      name: "fk_handover_project",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.completedByUserId],
+      foreignColumns: [users.id],
+      name: "fk_handover_completed_by",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.createdByUserId],
+      foreignColumns: [users.id],
+      name: "fk_handover_created_by",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.updatedByUserId],
+      foreignColumns: [users.id],
+      name: "fk_handover_updated_by",
+    }).onDelete("set null"),
+  ],
+);
+
+export const handoverItems = mysqlTable(
+  "handover_items",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    handoverId: bigint("handover_id", {
+      mode: "number",
+      unsigned: true,
+    }).notNull(),
+    itemType: mysqlEnum("item_type", HANDOVER_ITEM_TYPES).notNull(),
+    title: varchar("title", { length: 200 }).notNull(),
+    description: varchar("description", { length: 1000 }),
+    linkUrl: varchar("link_url", { length: 512 }),
+    // Reference only. Never join to credential_fields from handover code.
+    credentialId: bigint("credential_id", { mode: "number", unsigned: true }),
+    assignedUserId: bigint("assigned_user_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    dueDate: date("due_date", { mode: "string" }),
+    isRequired: boolean("is_required").notNull().default(true),
+    isDone: boolean("is_done").notNull().default(false),
+    doneAt: timestamp("done_at", { mode: "date" }),
+    doneByUserId: bigint("done_by_user_id", { mode: "number", unsigned: true }),
+    deliveredToClient: boolean("delivered_to_client").notNull().default(false),
+    deliveredOn: date("delivered_on", { mode: "string" }),
+    sortOrder: int("sort_order").notNull().default(0),
+    createdByUserId: bigint("created_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .onUpdateNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_handover_items_public_id").on(table.publicId),
+    index("idx_handover_items_list").on(
+      table.handoverId,
+      table.itemType,
+      table.sortOrder,
+    ),
+    index("idx_handover_items_credential").on(table.credentialId),
+    foreignKey({
+      columns: [table.handoverId],
+      foreignColumns: [projectHandovers.id],
+      name: "fk_handover_items_handover",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.credentialId],
+      foreignColumns: [credentials.id],
+      name: "fk_handover_items_credential",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.assignedUserId],
+      foreignColumns: [users.id],
+      name: "fk_handover_items_assignee",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.doneByUserId],
+      foreignColumns: [users.id],
+      name: "fk_handover_items_done_by",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.createdByUserId],
+      foreignColumns: [users.id],
+      name: "fk_handover_items_created_by",
+    }).onDelete("set null"),
+  ],
+);
+
+export type PortfolioProjectRecord = typeof portfolioProjects.$inferSelect;
+export type NewPortfolioProjectRecord = typeof portfolioProjects.$inferInsert;
+export type PortfolioImageRecord = typeof portfolioImages.$inferSelect;
+export type NewPortfolioImageRecord = typeof portfolioImages.$inferInsert;
+export type PortfolioShareRecord = typeof portfolioShares.$inferSelect;
+export type NewPortfolioShareRecord = typeof portfolioShares.$inferInsert;
+export type PortfolioShareItemRecord = typeof portfolioShareItems.$inferSelect;
+export type ProjectHandoverRecord = typeof projectHandovers.$inferSelect;
+export type NewProjectHandoverRecord = typeof projectHandovers.$inferInsert;
+export type HandoverItemRecord = typeof handoverItems.$inferSelect;
+export type NewHandoverItemRecord = typeof handoverItems.$inferInsert;
 
 export type UserRecord = typeof users.$inferSelect;
 export type NewUserRecord = typeof users.$inferInsert;

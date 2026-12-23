@@ -165,3 +165,37 @@ export const ALLOWED_RECEIPT_FORMATS = [
 export type AllowedReceiptFormat = (typeof ALLOWED_RECEIPT_FORMATS)[number];
 
 export const DEFAULT_MAX_RECEIPT_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+// Phase 7 — Website Portfolio, WhatsApp Sharing & Handovers
+export const PORTFOLIO_STATUSES = ["DRAFT", "PUBLISHED", "ARCHIVED"] as const;
+export type PortfolioStatus = (typeof PORTFOLIO_STATUSES)[number];
+
+export const PORTFOLIO_SHARE_TEMPLATES = ["SHORT", "DETAILED"] as const;
+export type PortfolioShareTemplate = (typeof PORTFOLIO_SHARE_TEMPLATES)[number];
+
+export const HANDOVER_STATUSES = [
+  "NOT_STARTED",
+  "IN_PROGRESS",
+  "READY_FOR_HANDOVER",
+  "COMPLETED",
+] as const;
+export type HandoverStatus = (typeof HANDOVER_STATUSES)[number];
+
+export const HANDOVER_TRAINING_STATUSES = [
+  "NOT_REQUIRED",
+  "PENDING",
+  "SCHEDULED",
+  "COMPLETED",
+] as const;
+export type HandoverTrainingStatus = (typeof HANDOVER_TRAINING_STATUSES)[number];
+
+export const HANDOVER_ITEM_TYPES = [
+  "CHECKLIST",
+  "DELIVERABLE",
+  "CREDENTIAL_REFERENCE",
+  "PENDING_TASK",
+] as const;
+export type HandoverItemType = (typeof HANDOVER_ITEM_TYPES)[number];
+
+export const PORTFOLIO_MAX_IMAGES_PER_ENTRY = 12;
+export const PORTFOLIO_MAX_SHARE_ITEMS = 8;

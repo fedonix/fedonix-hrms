@@ -79,6 +79,32 @@ export const AUDIT_ACTIONS = {
   RECEIPT_ATTACHMENT_DELETE_FAILED: "RECEIPT_ATTACHMENT_DELETE_FAILED",
   RECEIPT_UPLOAD_RATE_LIMITED: "RECEIPT_UPLOAD_RATE_LIMITED",
 
+  // Phase 7 – Portfolio, Shares & Handovers
+  PORTFOLIO_PROJECT_CREATED: "PORTFOLIO_PROJECT_CREATED",
+  PORTFOLIO_PROJECT_UPDATED: "PORTFOLIO_PROJECT_UPDATED",
+  PORTFOLIO_PROJECT_PUBLISHED: "PORTFOLIO_PROJECT_PUBLISHED",
+  PORTFOLIO_PROJECT_UNPUBLISHED: "PORTFOLIO_PROJECT_UNPUBLISHED",
+  PORTFOLIO_PROJECT_ARCHIVED: "PORTFOLIO_PROJECT_ARCHIVED",
+  PORTFOLIO_PROJECT_RESTORED: "PORTFOLIO_PROJECT_RESTORED",
+  PORTFOLIO_PROJECT_REORDERED: "PORTFOLIO_PROJECT_REORDERED",
+  PORTFOLIO_IMAGE_UPLOADED: "PORTFOLIO_IMAGE_UPLOADED",
+  PORTFOLIO_IMAGE_UPDATED: "PORTFOLIO_IMAGE_UPDATED",
+  PORTFOLIO_IMAGE_DELETED: "PORTFOLIO_IMAGE_DELETED",
+  PORTFOLIO_IMAGE_DELETE_FAILED: "PORTFOLIO_IMAGE_DELETE_FAILED",
+  PORTFOLIO_SHARE_CREATED: "PORTFOLIO_SHARE_CREATED",
+  PORTFOLIO_SHARE_REGENERATED: "PORTFOLIO_SHARE_REGENERATED",
+  PORTFOLIO_SHARE_REVOKED: "PORTFOLIO_SHARE_REVOKED",
+  HANDOVER_CREATED: "HANDOVER_CREATED",
+  HANDOVER_UPDATED: "HANDOVER_UPDATED",
+  HANDOVER_ITEM_ADDED: "HANDOVER_ITEM_ADDED",
+  HANDOVER_ITEM_UPDATED: "HANDOVER_ITEM_UPDATED",
+  HANDOVER_ITEM_TOGGLED: "HANDOVER_ITEM_TOGGLED",
+  HANDOVER_ITEM_REMOVED: "HANDOVER_ITEM_REMOVED",
+  HANDOVER_CREDENTIAL_REFERENCED: "HANDOVER_CREDENTIAL_REFERENCED",
+  HANDOVER_CREDENTIAL_UNREFERENCED: "HANDOVER_CREDENTIAL_UNREFERENCED",
+  HANDOVER_COMPLETED: "HANDOVER_COMPLETED",
+  HANDOVER_REOPENED: "HANDOVER_REOPENED",
+
   // Future Phases – Reserved canonical event types
   CREDENTIAL_DELETED: "CREDENTIAL_DELETED",
   PROJECT_DELETED: "PROJECT_DELETED",
@@ -372,6 +398,56 @@ export function buildSafeAttachmentAuditMetadata(
   const filtered: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     if (ALLOWED_ATTACHMENT_AUDIT_KEYS.has(key) && value !== undefined) {
+      filtered[key] = value;
+    }
+  }
+  return scrubAuditMetadata(filtered) ?? {};
+}
+
+const ALLOWED_PHASE7_AUDIT_KEYS = new Set([
+  "portfolioPublicId",
+  "sharePublicId",
+  "handoverPublicId",
+  "handoverItemPublicId",
+  "projectPublicId",
+  "imagePublicId",
+  "itemType",
+  "fromStatus",
+  "toStatus",
+  "status",
+  "isFeatured",
+  "slug",
+  "title",
+  "itemCount",
+  "imageCount",
+  "changedFields",
+  "hasRecipient",
+  "messageTemplate",
+  "expiresAt",
+  "regeneratedCount",
+  "credentialPublicId",
+  "openRequiredItems",
+  "overrideUsed",
+  "reasonProvided",
+  "noteLength",
+  "fileFormat",
+  "fileSizeBytes",
+  "deleteAttempts",
+  "errorSummary",
+  "reopenedCount",
+]);
+
+/**
+ * Strict allowlist for Phase 7 portfolio / share / handover audit metadata.
+ * Never accepts raw share tokens or URLs, token hashes, recipient numbers or
+ * names, Cloudinary URLs/public ids, note bodies, or credential values.
+ */
+export function buildSafePhase7AuditMetadata(
+  input: Record<string, unknown>,
+): Record<string, unknown> {
+  const filtered: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (ALLOWED_PHASE7_AUDIT_KEYS.has(key) && value !== undefined) {
       filtered[key] = value;
     }
   }

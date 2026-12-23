@@ -43,6 +43,13 @@
       "when": 1798015691838,
       "tag": "0005_phase6_receipt_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1798019987427,
+      "tag": "0006_phase7_portfolio_handovers",
+      "breakpoints": true
     }
   ]
 }

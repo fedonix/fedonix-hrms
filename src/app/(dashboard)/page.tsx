@@ -3,10 +3,12 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   CloudUpload,
   Database,
   FolderKanban,
+  Globe,
   History,
   Landmark,
   Settings,
@@ -19,6 +21,7 @@ import { NAV_ITEMS } from "@/lib/navigation";
 import { requirePageUser } from "@/server/auth/guards";
 import { getCompanyCashPosition } from "@/server/queries/company-finance";
 import { getFoundationSystemStatus } from "@/server/queries/foundation";
+import { getPhase7DashboardCounts } from "@/server/queries/portfolio";
 import { getPhase2DashboardMetrics } from "@/server/queries/projects";
 import { Badge } from "@/components/ui/Badge";
 import {
@@ -34,10 +37,11 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   const user = await requirePageUser();
-  const [cashSummary, status, metrics] = await Promise.all([
+  const [cashSummary, status, metrics, phase7Counts] = await Promise.all([
     getCompanyCashPosition(),
     getFoundationSystemStatus(),
     getPhase2DashboardMetrics(),
+    getPhase7DashboardCounts(),
   ]);
 
   const moduleShortcuts = NAV_ITEMS.filter((item) => item.id !== "dashboard");
@@ -97,7 +101,7 @@ export default async function DashboardPage() {
             IST Date: {formatCalendarDate(metrics.businessDate)}
           </span>
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
           <Link href="/clients" className="group block">
             <Card className="h-full transition-colors group-hover:border-brand-primary/50">
               <CardContent className="p-5">
@@ -175,6 +179,44 @@ export default async function DashboardPage() {
                 </p>
                 <p className="mt-1.5 text-xs text-text-muted">
                   Past expected delivery date
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/portfolio" className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand-primary/50">
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
+                    Portfolio
+                  </span>
+                  <Globe className="h-4 w-4 text-brand-accent" />
+                </div>
+                <p className="mt-3 font-mono text-2xl font-bold tabular-nums text-text-primary">
+                  {phase7Counts.publishedPortfolio}
+                </p>
+                <p className="mt-1.5 text-xs text-text-muted">
+                  {phase7Counts.draftPortfolio} draft(s)
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/handovers" className="group block">
+            <Card className="h-full transition-colors group-hover:border-status-positive/50">
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
+                    Handovers
+                  </span>
+                  <ClipboardCheck className="h-4 w-4 text-status-positive" />
+                </div>
+                <p className="mt-3 font-mono text-2xl font-bold tabular-nums text-text-primary">
+                  {phase7Counts.completedHandovers}
+                </p>
+                <p className="mt-1.5 text-xs text-text-muted">
+                  {phase7Counts.activeHandovers} in progress
                 </p>
               </CardContent>
             </Card>

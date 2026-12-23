@@ -89,6 +89,15 @@ export function AppShell({
     navItems[0];
 
   useEffect(() => {
+    if (!mobileOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileOpen]);
+
+  useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setMobileOpen(false);
@@ -157,6 +166,7 @@ export function AppShell({
                         <Link
                           href={item.href}
                           onClick={onNavigate}
+                          aria-current={isActive ? "page" : undefined}
                           className={`group flex min-h-10 items-center justify-between rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                             isActive
                               ? "bg-brand-muted text-text-primary border border-brand-primary/35"
@@ -209,6 +219,12 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-bg-canvas text-text-primary">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-brand-primary focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
       {/* Desktop Fixed Sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border-subtle bg-bg-surface lg:block">
         {renderNavContent()}
@@ -335,9 +351,16 @@ export function AppShell({
         </header>
 
         {/* Page Body */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8">
+        <main
+          id="main-content"
+          className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8"
+        >
           {children}
         </main>
+
+        <footer className="border-t border-border-subtle/70 px-4 py-3 text-center text-[11px] text-text-muted sm:px-6 lg:px-8 print:hidden">
+          FEDONIX – Business Solutions · Internal Operations Platform
+        </footer>
       </div>
     </div>
   );

@@ -73,15 +73,13 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/portfolio",
     icon: "portfolio",
     group: "Operations",
-    phaseLabel: "Phase 6",
   },
   {
     id: "handovers",
-    label: "Handover Documents",
+    label: "Handovers",
     href: "/handovers",
     icon: "handovers",
     group: "Operations",
-    phaseLabel: "Phase 7",
   },
   {
     id: "company-finance",
