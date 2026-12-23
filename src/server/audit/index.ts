@@ -73,6 +73,12 @@ export const AUDIT_ACTIONS = {
   SALARY_PAYMENT_CREATED: "SALARY_PAYMENT_CREATED",
   SALARY_PAYMENT_VOIDED: "SALARY_PAYMENT_VOIDED",
 
+  // Phase 6 – Receipt & Attachment Management
+  RECEIPT_ATTACHMENT_UPLOADED: "RECEIPT_ATTACHMENT_UPLOADED",
+  RECEIPT_ATTACHMENT_DELETED: "RECEIPT_ATTACHMENT_DELETED",
+  RECEIPT_ATTACHMENT_DELETE_FAILED: "RECEIPT_ATTACHMENT_DELETE_FAILED",
+  RECEIPT_UPLOAD_RATE_LIMITED: "RECEIPT_UPLOAD_RATE_LIMITED",
+
   // Future Phases – Reserved canonical event types
   CREDENTIAL_DELETED: "CREDENTIAL_DELETED",
   PROJECT_DELETED: "PROJECT_DELETED",
@@ -331,6 +337,41 @@ export function buildSafeEmployeeSalaryAuditMetadata(
   const filtered: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     if (ALLOWED_EMPLOYEE_SALARY_AUDIT_KEYS.has(key) && value !== undefined) {
+      filtered[key] = value;
+    }
+  }
+  return scrubAuditMetadata(filtered) ?? {};
+}
+
+const ALLOWED_ATTACHMENT_AUDIT_KEYS = new Set([
+  "attachmentPublicId",
+  "transactionType",
+  "transactionPublicId",
+  "transactionCode",
+  "resourceType",
+  "fileFormat",
+  "mimeType",
+  "fileSizeBytes",
+  "originalFilename",
+  "deleteReason",
+  "deleteAttempts",
+  "deleteErrorCode",
+  "cloudinaryResult",
+  "recentCount",
+  "limit",
+  "windowMinutes",
+]);
+
+/**
+ * Strict allowlist filter for Phase 6 Receipt Attachment audit metadata.
+ * Intentionally excludes Cloudinary URLs, public IDs, API keys, and signatures.
+ */
+export function buildSafeAttachmentAuditMetadata(
+  input: Record<string, unknown>,
+): Record<string, unknown> {
+  const filtered: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (ALLOWED_ATTACHMENT_AUDIT_KEYS.has(key) && value !== undefined) {
       filtered[key] = value;
     }
   }

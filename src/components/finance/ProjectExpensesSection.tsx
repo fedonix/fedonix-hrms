@@ -6,6 +6,7 @@ import { formatCalendarDate, formatIstDateTime } from "@/lib/dates";
 import { formatPaiseToInr } from "@/lib/money";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validators/finance";
 import type { ProjectExpenseDto } from "@/server/queries/finance";
+import { ReceiptTriggerButton } from "@/components/attachments/ReceiptAttachmentsModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -24,6 +25,7 @@ export function ProjectExpensesSection({
   isArchived,
   onAddExpense,
   onVoidExpense,
+  onOpenReceipts,
 }: {
   expenses: ProjectExpenseDto[];
   activeTotalPaise: number;
@@ -31,6 +33,7 @@ export function ProjectExpensesSection({
   isArchived: boolean;
   onAddExpense: () => void;
   onVoidExpense: (expense: ProjectExpenseDto) => void;
+  onOpenReceipts?: (expense: ProjectExpenseDto) => void;
 }) {
   const [showVoided, setShowVoided] = useState(true);
 
@@ -231,19 +234,29 @@ export function ProjectExpensesSection({
                         )}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3.5 text-right align-top">
-                        {!expense.isVoided && !isArchived ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="danger"
-                            onClick={() => onVoidExpense(expense)}
-                          >
-                            <Ban className="h-3 w-3" />
-                            Void
-                          </Button>
-                        ) : (
-                          <span className="text-[11px] text-text-muted">—</span>
-                        )}
+                        <div className="inline-flex items-center gap-1.5">
+                          {onOpenReceipts && (
+                            <ReceiptTriggerButton
+                              count={
+                                expense.attachmentCount +
+                                (expense.receiptUrl ? 1 : 0)
+                              }
+                              compact
+                              onClick={() => onOpenReceipts(expense)}
+                            />
+                          )}
+                          {!expense.isVoided && !isArchived && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="danger"
+                              onClick={() => onVoidExpense(expense)}
+                            >
+                              <Ban className="h-3 w-3" />
+                              Void
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -323,24 +336,36 @@ export function ProjectExpensesSection({
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-text-muted">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-text-muted">
                     <span className="font-mono">
                       By{" "}
                       {expense.recordedBy
                         ? `@${expense.recordedBy.username}`
                         : "—"}
                     </span>
-                    {!expense.isVoided && !isArchived && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="danger"
-                        onClick={() => onVoidExpense(expense)}
-                      >
-                        <Ban className="h-3 w-3" />
-                        Void
-                      </Button>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {onOpenReceipts && (
+                        <ReceiptTriggerButton
+                          count={
+                            expense.attachmentCount +
+                            (expense.receiptUrl ? 1 : 0)
+                          }
+                          compact
+                          onClick={() => onOpenReceipts(expense)}
+                        />
+                      )}
+                      {!expense.isVoided && !isArchived && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="danger"
+                          onClick={() => onVoidExpense(expense)}
+                        >
+                          <Ban className="h-3 w-3" />
+                          Void
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}

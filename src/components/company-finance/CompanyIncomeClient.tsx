@@ -16,6 +16,7 @@ import {
   SUGGESTED_OTHER_INCOME_CATEGORIES,
 } from "@/lib/validators/company-finance";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validators/finance";
+import { uploadMultipleReceiptsToTransaction } from "@/lib/client/receipt-upload";
 import {
   createCompanyOtherIncomeAction,
   voidCompanyOtherIncomeAction,
@@ -24,6 +25,12 @@ import type {
   CompanyOtherIncomeDto,
   FinancialAccountOptionDto,
 } from "@/server/queries/company-finance";
+import {
+  ReceiptAttachmentsModal,
+  ReceiptTriggerButton,
+  type ReceiptModalTarget,
+} from "@/components/attachments/ReceiptAttachmentsModal";
+import { ReceiptDropzoneInput } from "@/components/attachments/ReceiptDropzoneInput";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -92,6 +99,9 @@ export function CompanyIncomeClient({
   const router = useRouter();
   const [addOpen, setAddOpen] = useState(false);
   const [voidTarget, setVoidTarget] = useState<CompanyOtherIncomeDto | null>(
+    null,
+  );
+  const [receiptTarget, setReceiptTarget] = useState<ReceiptModalTarget | null>(
     null,
   );
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -385,19 +395,33 @@ export function CompanyIncomeClient({
                           </span>
                         </td>
                         <td className="whitespace-nowrap px-3 py-3.5 text-right align-top">
-                          {!item.isVoided ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="danger"
-                              onClick={() => setVoidTarget(item)}
-                            >
-                              <Ban className="h-3 w-3" />
-                              Void
-                            </Button>
-                          ) : (
-                            <span className="text-text-muted">—</span>
-                          )}
+                          <div className="inline-flex items-center gap-1.5">
+                            <ReceiptTriggerButton
+                              count={
+                                item.attachmentCount + (item.receiptUrl ? 1 : 0)
+                              }
+                              compact
+                              onClick={() =>
+                                setReceiptTarget({
+                                  transactionType: "OTHER_INCOME",
+                                  transactionPublicId: item.publicId,
+                                  referenceCode: item.incomeCode,
+                                  subtitle: `${OTHER_INCOME_TYPE_LABELS[item.incomeType]} · ${item.description}`,
+                                })
+                              }
+                            />
+                            {!item.isVoided && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="danger"
+                                onClick={() => setVoidTarget(item)}
+                              >
+                                <Ban className="h-3 w-3" />
+                                Void
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -438,8 +462,20 @@ export function CompanyIncomeClient({
                       {formatCalendarDate(item.receiptDate)} · {item.accountName}
                       {item.payerName ? ` · ${item.payerName}` : ""}
                     </p>
-                    {!item.isVoided && (
-                      <div className="flex justify-end">
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      <ReceiptTriggerButton
+                        count={item.attachmentCount + (item.receiptUrl ? 1 : 0)}
+                        compact
+                        onClick={() =>
+                          setReceiptTarget({
+                            transactionType: "OTHER_INCOME",
+                            transactionPublicId: item.publicId,
+                            referenceCode: item.incomeCode,
+                            subtitle: `${OTHER_INCOME_TYPE_LABELS[item.incomeType]} · ${item.description}`,
+                          })
+                        }
+                      />
+                      {!item.isVoided && (
                         <Button
                           type="button"
                           size="sm"
@@ -449,8 +485,8 @@ export function CompanyIncomeClient({
                           <Ban className="h-3 w-3" />
                           Void
                         </Button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -481,6 +517,12 @@ export function CompanyIncomeClient({
         income={voidTarget}
         onClose={() => setVoidTarget(null)}
         onSuccess={(msg) => setFeedback(msg)}
+      />
+
+      <ReceiptAttachmentsModal
+        target={receiptTarget}
+        onClose={() => setReceiptTarget(null)}
+        onChanged={() => router.refresh()}
       />
     </div>
   );
@@ -514,6 +556,8 @@ function AddCompanyIncomeModal({
   const [payerName, setPayerName] = useState("");
   const [referenceNumber, setReferenceNumber] = useState("");
   const [notes, setNotes] = useState("");
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -526,6 +570,7 @@ function AddCompanyIncomeModal({
     e.preventDefault();
     setError(null);
     setFieldErrors({});
+    setUploadStatus(null);
     startTransition(async () => {
       const res = await createCompanyOtherIncomeAction({
         incomeType,
@@ -539,18 +584,41 @@ function AddCompanyIncomeModal({
         referenceNumber,
         notes,
       });
-      if (!res.ok) {
+      if (!res.ok || !res.data) {
         setError(res.error ?? "Unable to record receipt.");
         if (res.fieldErrors) setFieldErrors(res.fieldErrors);
         return;
       }
+
+      let finalMessage = res.message ?? "Other company income recorded.";
+      if (receiptFiles.length > 0) {
+        setUploadStatus(`Uploading ${receiptFiles.length} receipt(s)...`);
+        const uploaded = await uploadMultipleReceiptsToTransaction({
+          files: receiptFiles,
+          transactionType: "OTHER_INCOME",
+          transactionPublicId: res.data.publicId,
+          onProgress: (st) => {
+            setUploadStatus(
+              `Uploading receipt ${st.fileIndex + 1}/${st.totalFiles}: ${st.filename} (${st.percent}%)`,
+            );
+          },
+        });
+        setUploadStatus(null);
+        if (uploaded.failed.length > 0) {
+          finalMessage = `${finalMessage} ${uploaded.succeeded.length} receipt(s) uploaded, ${uploaded.failed.length} failed — open Receipts on ${res.data.incomeCode} to retry.`;
+        } else {
+          finalMessage = `${finalMessage} ${uploaded.succeeded.length} receipt(s) attached.`;
+        }
+      }
+
       setAmountInr("");
       setDescription("");
       setPayerName("");
       setReferenceNumber("");
       setNotes("");
+      setReceiptFiles([]);
       onClose();
-      onSuccess(res.message ?? "Other company income recorded.");
+      onSuccess(finalMessage);
       router.refresh();
     });
   }
@@ -724,6 +792,18 @@ function AddCompanyIncomeModal({
             maxLength={5000}
           />
         </FormField>
+
+        <ReceiptDropzoneInput
+          files={receiptFiles}
+          onChange={setReceiptFiles}
+          disabled={isPending}
+        />
+
+        {uploadStatus && (
+          <div className="rounded-lg border border-brand-primary/35 bg-brand-muted/30 px-3.5 py-2 text-xs text-brand-accent">
+            {uploadStatus}
+          </div>
+        )}
 
         <div className="flex flex-col-reverse gap-2 border-t border-border-subtle pt-4 sm:flex-row sm:justify-end">
           <Button

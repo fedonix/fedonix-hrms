@@ -12,6 +12,7 @@ import type {
   ProjectPaymentDto,
   ProjectPaymentRefundDto,
 } from "@/server/queries/finance";
+import { ReceiptTriggerButton } from "@/components/attachments/ReceiptAttachmentsModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -35,6 +36,7 @@ export function ProjectPaymentsSection({
   onVoidPayment,
   onRefundPayment,
   onVoidRefund,
+  onOpenReceipts,
 }: {
   payments: ProjectPaymentDto[];
   refunds?: ProjectPaymentRefundDto[];
@@ -47,6 +49,7 @@ export function ProjectPaymentsSection({
   onVoidPayment: (payment: ProjectPaymentDto) => void;
   onRefundPayment?: (payment: ProjectPaymentDto) => void;
   onVoidRefund?: (refund: ProjectPaymentRefundDto) => void;
+  onOpenReceipts?: (payment: ProjectPaymentDto) => void;
 }) {
   const [showVoided, setShowVoided] = useState(true);
 
@@ -256,33 +259,43 @@ export function ProjectPaymentsSection({
                         )}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3.5 text-right align-top">
-                        {!payment.isVoided && !isArchived ? (
-                          <div className="inline-flex items-center gap-1.5">
-                            {onRefundPayment &&
-                              payment.refundableRemainingPaise > 0 && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="secondary"
-                                  onClick={() => onRefundPayment(payment)}
-                                >
-                                  <RotateCcw className="h-3 w-3" />
-                                  Refund
-                                </Button>
-                              )}
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="danger"
-                              onClick={() => onVoidPayment(payment)}
-                            >
-                              <Ban className="h-3 w-3" />
-                              Void
-                            </Button>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-text-muted">—</span>
-                        )}
+                        <div className="inline-flex items-center gap-1.5">
+                          {onOpenReceipts && (
+                            <ReceiptTriggerButton
+                              count={
+                                payment.attachmentCount +
+                                (payment.receiptUrl ? 1 : 0)
+                              }
+                              compact
+                              onClick={() => onOpenReceipts(payment)}
+                            />
+                          )}
+                          {!payment.isVoided && !isArchived && (
+                            <>
+                              {onRefundPayment &&
+                                payment.refundableRemainingPaise > 0 && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => onRefundPayment(payment)}
+                                  >
+                                    <RotateCcw className="h-3 w-3" />
+                                    Refund
+                                  </Button>
+                                )}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="danger"
+                                onClick={() => onVoidPayment(payment)}
+                              >
+                                <Ban className="h-3 w-3" />
+                                Void
+                              </Button>
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -360,38 +373,50 @@ export function ProjectPaymentsSection({
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-text-muted">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-text-muted">
                     <span className="font-mono">
                       By{" "}
                       {payment.recordedBy
                         ? `@${payment.recordedBy.username}`
                         : "—"}
                     </span>
-                    {!payment.isVoided && !isArchived && (
-                      <div className="flex items-center gap-1.5">
-                        {onRefundPayment &&
-                          payment.refundableRemainingPaise > 0 && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => onRefundPayment(payment)}
-                            >
-                              <RotateCcw className="h-3 w-3" />
-                              Refund
-                            </Button>
-                          )}
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="danger"
-                          onClick={() => onVoidPayment(payment)}
-                        >
-                          <Ban className="h-3 w-3" />
-                          Void
-                        </Button>
-                      </div>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {onOpenReceipts && (
+                        <ReceiptTriggerButton
+                          count={
+                            payment.attachmentCount +
+                            (payment.receiptUrl ? 1 : 0)
+                          }
+                          compact
+                          onClick={() => onOpenReceipts(payment)}
+                        />
+                      )}
+                      {!payment.isVoided && !isArchived && (
+                        <>
+                          {onRefundPayment &&
+                            payment.refundableRemainingPaise > 0 && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => onRefundPayment(payment)}
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                Refund
+                              </Button>
+                            )}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="danger"
+                            onClick={() => onVoidPayment(payment)}
+                          >
+                            <Ban className="h-3 w-3" />
+                            Void
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}

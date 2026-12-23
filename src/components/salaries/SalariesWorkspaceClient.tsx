@@ -21,6 +21,7 @@ import {
   SALARY_PERIOD_STATUS_LABELS,
 } from "@/lib/validators/employees";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validators/finance";
+import { uploadMultipleReceiptsToTransaction } from "@/lib/client/receipt-upload";
 import {
   createSalaryPaymentAction,
   generateSalaryPeriodsAction,
@@ -33,6 +34,12 @@ import type {
   MonthlySalaryPaymentDto,
   MonthlySalaryWorkspaceDto,
 } from "@/server/queries/salaries";
+import {
+  ReceiptAttachmentsModal,
+  ReceiptTriggerButton,
+  type ReceiptModalTarget,
+} from "@/components/attachments/ReceiptAttachmentsModal";
+import { ReceiptDropzoneInput } from "@/components/attachments/ReceiptDropzoneInput";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -89,6 +96,9 @@ export function SalariesWorkspaceClient({
     useState<MonthlyPayrollRowDto | null>(null);
   const [advanceBonusOpen, setAdvanceBonusOpen] = useState(false);
   const [voidTarget, setVoidTarget] = useState<MonthlySalaryPaymentDto | null>(
+    null,
+  );
+  const [receiptTarget, setReceiptTarget] = useState<ReceiptModalTarget | null>(
     null,
   );
 
@@ -534,7 +544,7 @@ export function SalariesWorkspaceClient({
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={`font-mono text-sm font-bold tabular-nums ${
                       pay.isVoided
@@ -544,6 +554,18 @@ export function SalariesWorkspaceClient({
                   >
                     {formatPaiseToInr(pay.amountPaise)}
                   </span>
+                  <ReceiptTriggerButton
+                    count={pay.attachmentCount}
+                    compact
+                    onClick={() =>
+                      setReceiptTarget({
+                        transactionType: "SALARY_PAYMENT",
+                        transactionPublicId: pay.publicId,
+                        referenceCode: pay.paymentCode,
+                        subtitle: `${pay.employeeName} · ${formatSalaryPeriod(pay.periodKey)}`,
+                      })
+                    }
+                  />
                   {!pay.isVoided && (
                     <Button
                       type="button"
@@ -592,6 +614,12 @@ export function SalariesWorkspaceClient({
         payment={voidTarget}
         onClose={() => setVoidTarget(null)}
         onSuccess={(msg) => setFeedback(msg)}
+      />
+
+      <ReceiptAttachmentsModal
+        target={receiptTarget}
+        onClose={() => setReceiptTarget(null)}
+        onChanged={() => router.refresh()}
       />
     </div>
   );
@@ -822,6 +850,8 @@ function RecordPeriodPayoutFormBody({
   const [manualAccount, setManualAccount] = useState(false);
   const [referenceNumber, setReferenceNumber] = useState("");
   const [notes, setNotes] = useState("");
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const preview =
@@ -832,6 +862,7 @@ function RecordPeriodPayoutFormBody({
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setUploadStatus(null);
     startTransition(async () => {
       const res = await createSalaryPaymentAction({
         employeePublicId: row.employeePublicId,
@@ -845,12 +876,34 @@ function RecordPeriodPayoutFormBody({
         referenceNumber,
         notes,
       });
-      if (!res.ok) {
+      if (!res.ok || !res.data) {
         setError(res.error ?? "Unable to record salary payout.");
         return;
       }
+
+      let finalMessage = res.message ?? "Salary payout recorded.";
+      if (receiptFiles.length > 0) {
+        setUploadStatus(`Uploading ${receiptFiles.length} receipt(s)...`);
+        const uploaded = await uploadMultipleReceiptsToTransaction({
+          files: receiptFiles,
+          transactionType: "SALARY_PAYMENT",
+          transactionPublicId: res.data.publicId,
+          onProgress: (st) => {
+            setUploadStatus(
+              `Uploading receipt ${st.fileIndex + 1}/${st.totalFiles}: ${st.filename} (${st.percent}%)`,
+            );
+          },
+        });
+        setUploadStatus(null);
+        if (uploaded.failed.length > 0) {
+          finalMessage = `${finalMessage} ${uploaded.succeeded.length} receipt(s) uploaded, ${uploaded.failed.length} failed — open Receipts on ${res.data.paymentCode} to retry.`;
+        } else {
+          finalMessage = `${finalMessage} ${uploaded.succeeded.length} receipt(s) attached.`;
+        }
+      }
+
       onClose();
-      onSuccess(res.message ?? "Salary payout recorded.");
+      onSuccess(finalMessage);
       router.refresh();
     });
   }
@@ -978,6 +1031,17 @@ function RecordPeriodPayoutFormBody({
           onChange={(e) => setNotes(e.target.value)}
         />
       </FormField>
+      <ReceiptDropzoneInput
+        files={receiptFiles}
+        onChange={setReceiptFiles}
+        disabled={isPending}
+        label="Attach Payout Slip / Receipt (Optional)"
+      />
+      {uploadStatus && (
+        <div className="rounded-lg border border-brand-primary/35 bg-brand-muted/30 px-3.5 py-2 text-xs text-brand-accent">
+          {uploadStatus}
+        </div>
+      )}
       <div className="flex flex-col-reverse gap-2 border-t border-border-subtle pt-4 sm:flex-row sm:justify-end">
         <Button type="button" variant="secondary" onClick={onClose}>
           Cancel
@@ -1023,11 +1087,14 @@ function RecordAdvanceOrBonusModal({
   );
   const [referenceNumber, setReferenceNumber] = useState("");
   const [notes, setNotes] = useState("");
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setUploadStatus(null);
     const matchingPeriod = payrollRows.find(
       (r) => r.employeePublicId === employeePublicId,
     );
@@ -1044,15 +1111,38 @@ function RecordAdvanceOrBonusModal({
         referenceNumber,
         notes,
       });
-      if (!res.ok) {
+      if (!res.ok || !res.data) {
         setError(res.error ?? "Unable to record payout.");
         return;
       }
+
+      let finalMessage = res.message ?? "Advance/Bonus payout recorded.";
+      if (receiptFiles.length > 0) {
+        setUploadStatus(`Uploading ${receiptFiles.length} receipt(s)...`);
+        const uploaded = await uploadMultipleReceiptsToTransaction({
+          files: receiptFiles,
+          transactionType: "SALARY_PAYMENT",
+          transactionPublicId: res.data.publicId,
+          onProgress: (st) => {
+            setUploadStatus(
+              `Uploading receipt ${st.fileIndex + 1}/${st.totalFiles}: ${st.filename} (${st.percent}%)`,
+            );
+          },
+        });
+        setUploadStatus(null);
+        if (uploaded.failed.length > 0) {
+          finalMessage = `${finalMessage} ${uploaded.succeeded.length} receipt(s) uploaded, ${uploaded.failed.length} failed — open Receipts on ${res.data.paymentCode} to retry.`;
+        } else {
+          finalMessage = `${finalMessage} ${uploaded.succeeded.length} receipt(s) attached.`;
+        }
+      }
+
       setAmountInr("");
       setReferenceNumber("");
       setNotes("");
+      setReceiptFiles([]);
       onClose();
-      onSuccess(res.message ?? "Advance/Bonus payout recorded.");
+      onSuccess(finalMessage);
       router.refresh();
     });
   }
@@ -1168,6 +1258,17 @@ function RecordAdvanceOrBonusModal({
             onChange={(e) => setNotes(e.target.value)}
           />
         </FormField>
+        <ReceiptDropzoneInput
+          files={receiptFiles}
+          onChange={setReceiptFiles}
+          disabled={isPending}
+          label="Attach Receipt / Proof (Optional)"
+        />
+        {uploadStatus && (
+          <div className="rounded-lg border border-brand-primary/35 bg-brand-muted/30 px-3.5 py-2 text-xs text-brand-accent">
+            {uploadStatus}
+          </div>
+        )}
         <div className="flex flex-col-reverse gap-2 border-t border-border-subtle pt-4 sm:flex-row sm:justify-end">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel

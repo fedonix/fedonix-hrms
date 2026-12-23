@@ -26,6 +26,11 @@ import type {
   EmployeeProfileDto,
   LinkableUserOptionDto,
 } from "@/server/queries/employees";
+import {
+  ReceiptAttachmentsModal,
+  ReceiptTriggerButton,
+  type ReceiptModalTarget,
+} from "@/components/attachments/ReceiptAttachmentsModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -51,8 +56,12 @@ export function EmployeeDetailClient({
   users: LinkableUserOptionDto[];
   businessDate: string;
 }) {
+  const router = useRouter();
   const [editOpen, setEditOpen] = useState(false);
   const [revOpen, setRevOpen] = useState(false);
+  const [receiptTarget, setReceiptTarget] = useState<ReceiptModalTarget | null>(
+    null,
+  );
   const [feedback, setFeedback] = useState<string | null>(null);
   const { employee } = data;
 
@@ -385,15 +394,29 @@ export function EmployeeDetailClient({
                       {PAYMENT_METHOD_LABELS[pay.paymentMethod]} ({pay.accountName})
                     </p>
                   </div>
-                  <span
-                    className={`font-mono font-bold tabular-nums ${
-                      pay.isVoided
-                        ? "text-text-muted line-through"
-                        : "text-status-positive"
-                    }`}
-                  >
-                    {formatPaiseToInr(pay.amountPaise)}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span
+                      className={`font-mono font-bold tabular-nums ${
+                        pay.isVoided
+                          ? "text-text-muted line-through"
+                          : "text-status-positive"
+                      }`}
+                    >
+                      {formatPaiseToInr(pay.amountPaise)}
+                    </span>
+                    <ReceiptTriggerButton
+                      count={pay.attachmentCount}
+                      compact
+                      onClick={() =>
+                        setReceiptTarget({
+                          transactionType: "SALARY_PAYMENT",
+                          transactionPublicId: pay.publicId,
+                          referenceCode: pay.paymentCode,
+                          subtitle: `${employee.fullName} · ${formatSalaryPeriod(pay.periodKey)}`,
+                        })
+                      }
+                    />
+                  </div>
                 </div>
               ))
             )}
@@ -419,6 +442,12 @@ export function EmployeeDetailClient({
         hasExistingRevisions={data.revisions.length > 0}
         defaultEffectiveFrom={`${businessDate.slice(0, 7)}-01`}
         onSuccess={(msg) => setFeedback(msg)}
+      />
+
+      <ReceiptAttachmentsModal
+        target={receiptTarget}
+        onClose={() => setReceiptTarget(null)}
+        onChanged={() => router.refresh()}
       />
     </div>
   );

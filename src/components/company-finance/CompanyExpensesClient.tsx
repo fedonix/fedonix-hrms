@@ -8,6 +8,7 @@ import { formatCalendarDate, formatIstDateTime } from "@/lib/dates";
 import { formatPaiseToInr, tryParseInrToPaise } from "@/lib/money";
 import { SUGGESTED_COMPANY_EXPENSE_CATEGORIES } from "@/lib/validators/company-finance";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validators/finance";
+import { uploadMultipleReceiptsToTransaction } from "@/lib/client/receipt-upload";
 import {
   createCompanyExpenseAction,
   voidCompanyExpenseAction,
@@ -16,6 +17,12 @@ import type {
   CompanyExpenseDto,
   FinancialAccountOptionDto,
 } from "@/server/queries/company-finance";
+import {
+  ReceiptAttachmentsModal,
+  ReceiptTriggerButton,
+  type ReceiptModalTarget,
+} from "@/components/attachments/ReceiptAttachmentsModal";
+import { ReceiptDropzoneInput } from "@/components/attachments/ReceiptDropzoneInput";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -85,6 +92,9 @@ export function CompanyExpensesClient({
   const router = useRouter();
   const [addOpen, setAddOpen] = useState(false);
   const [voidTarget, setVoidTarget] = useState<CompanyExpenseDto | null>(null);
+  const [receiptTarget, setReceiptTarget] = useState<ReceiptModalTarget | null>(
+    null,
+  );
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const [q, setQ] = useState(filters.q);
@@ -387,19 +397,33 @@ export function CompanyExpensesClient({
                           </div>
                         </td>
                         <td className="whitespace-nowrap px-3 py-3.5 text-right align-top">
-                          {!exp.isVoided ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="danger"
-                              onClick={() => setVoidTarget(exp)}
-                            >
-                              <Ban className="h-3 w-3" />
-                              Void
-                            </Button>
-                          ) : (
-                            <span className="text-text-muted">—</span>
-                          )}
+                          <div className="inline-flex items-center gap-1.5">
+                            <ReceiptTriggerButton
+                              count={
+                                exp.attachmentCount + (exp.receiptUrl ? 1 : 0)
+                              }
+                              compact
+                              onClick={() =>
+                                setReceiptTarget({
+                                  transactionType: "COMPANY_EXPENSE",
+                                  transactionPublicId: exp.publicId,
+                                  referenceCode: exp.expenseCode,
+                                  subtitle: `${exp.category} · ${exp.description}`,
+                                })
+                              }
+                            />
+                            {!exp.isVoided && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="danger"
+                                onClick={() => setVoidTarget(exp)}
+                              >
+                                <Ban className="h-3 w-3" />
+                                Void
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -444,8 +468,20 @@ export function CompanyExpensesClient({
                         Voided: {exp.voidReason}
                       </p>
                     )}
-                    {!exp.isVoided && (
-                      <div className="flex justify-end pt-1">
+                    <div className="flex flex-wrap justify-end gap-1.5 pt-1">
+                      <ReceiptTriggerButton
+                        count={exp.attachmentCount + (exp.receiptUrl ? 1 : 0)}
+                        compact
+                        onClick={() =>
+                          setReceiptTarget({
+                            transactionType: "COMPANY_EXPENSE",
+                            transactionPublicId: exp.publicId,
+                            referenceCode: exp.expenseCode,
+                            subtitle: `${exp.category} · ${exp.description}`,
+                          })
+                        }
+                      />
+                      {!exp.isVoided && (
                         <Button
                           type="button"
                           size="sm"
@@ -455,8 +491,8 @@ export function CompanyExpensesClient({
                           <Ban className="h-3 w-3" />
                           Void
                         </Button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -491,6 +527,12 @@ export function CompanyExpensesClient({
         onClose={() => setVoidTarget(null)}
         onSuccess={(msg) => setFeedback(msg)}
       />
+
+      <ReceiptAttachmentsModal
+        target={receiptTarget}
+        onClose={() => setReceiptTarget(null)}
+        onChanged={() => router.refresh()}
+      />
     </div>
   );
 }
@@ -524,6 +566,8 @@ function AddCompanyExpenseModal({
   const [vendorName, setVendorName] = useState("");
   const [referenceNumber, setReferenceNumber] = useState("");
   const [notes, setNotes] = useState("");
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -536,6 +580,7 @@ function AddCompanyExpenseModal({
     e.preventDefault();
     setError(null);
     setFieldErrors({});
+    setUploadStatus(null);
     startTransition(async () => {
       const res = await createCompanyExpenseAction({
         category: category.trim(),
@@ -548,19 +593,42 @@ function AddCompanyExpenseModal({
         referenceNumber,
         notes,
       });
-      if (!res.ok) {
+      if (!res.ok || !res.data) {
         setError(res.error ?? "Could not record operating expense.");
         if (res.fieldErrors) setFieldErrors(res.fieldErrors);
         return;
       }
+
+      let finalMessage = res.message ?? "Operating expense recorded.";
+      if (receiptFiles.length > 0) {
+        setUploadStatus(`Uploading ${receiptFiles.length} receipt(s)...`);
+        const uploaded = await uploadMultipleReceiptsToTransaction({
+          files: receiptFiles,
+          transactionType: "COMPANY_EXPENSE",
+          transactionPublicId: res.data.publicId,
+          onProgress: (st) => {
+            setUploadStatus(
+              `Uploading receipt ${st.fileIndex + 1}/${st.totalFiles}: ${st.filename} (${st.percent}%)`,
+            );
+          },
+        });
+        setUploadStatus(null);
+        if (uploaded.failed.length > 0) {
+          finalMessage = `${finalMessage} ${uploaded.succeeded.length} receipt(s) uploaded, ${uploaded.failed.length} failed — open Receipts on ${res.data.expenseCode} to retry.`;
+        } else {
+          finalMessage = `${finalMessage} ${uploaded.succeeded.length} receipt(s) attached.`;
+        }
+      }
+
       setCategory("");
       setAmountInr("");
       setDescription("");
       setVendorName("");
       setReferenceNumber("");
       setNotes("");
+      setReceiptFiles([]);
       onClose();
-      onSuccess(res.message ?? "Operating expense recorded.");
+      onSuccess(finalMessage);
       router.refresh();
     });
   }
@@ -746,7 +814,7 @@ function AddCompanyExpenseModal({
         <FormField
           label="Internal Notes"
           htmlFor="comp-exp-notes"
-          hint="Optional notes. Live receipt uploads will be enabled in Phase 6."
+          hint="Optional remarks or billing cycle details."
           error={fieldErrors.notes}
         >
           <Textarea
@@ -757,6 +825,18 @@ function AddCompanyExpenseModal({
             maxLength={5000}
           />
         </FormField>
+
+        <ReceiptDropzoneInput
+          files={receiptFiles}
+          onChange={setReceiptFiles}
+          disabled={isPending}
+        />
+
+        {uploadStatus && (
+          <div className="rounded-lg border border-brand-primary/35 bg-brand-muted/30 px-3.5 py-2 text-xs text-brand-accent">
+            {uploadStatus}
+          </div>
+        )}
 
         <div className="flex flex-col-reverse gap-2 border-t border-border-subtle pt-4 sm:flex-row sm:justify-end">
           <Button

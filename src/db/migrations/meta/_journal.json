@@ -36,6 +36,13 @@
       "when": 1798007426396,
       "tag": "0004_phase5_company_finance_salaries",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1798015691838,
+      "tag": "0005_phase6_receipt_attachments",
+      "breakpoints": true
     }
   ]
 }

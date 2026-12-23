@@ -52,6 +52,7 @@ import {
   type CompanyIncomeFilterInput,
 } from "@/lib/validators/company-finance";
 import { requireMemberAccess } from "@/server/auth/guards";
+import { getAttachmentCountsByTransactionIds } from "@/server/queries/attachments";
 import { escapeLikePattern } from "@/server/queries/clients";
 import type { LedgerActorDto } from "@/server/queries/finance";
 import {
@@ -124,6 +125,7 @@ export interface CompanyExpenseDto {
   referenceNumber: string | null;
   notes: string | null;
   receiptUrl: string | null;
+  attachmentCount: number;
   recordedBy: LedgerActorDto | null;
   createdAt: string;
   isVoided: boolean;
@@ -148,6 +150,7 @@ export interface CompanyOtherIncomeDto {
   referenceNumber: string | null;
   notes: string | null;
   receiptUrl: string | null;
+  attachmentCount: number;
   recordedBy: LedgerActorDto | null;
   createdAt: string;
   isVoided: boolean;
@@ -1056,9 +1059,15 @@ export async function listCompanyExpensesWorkspace(
       .orderBy(asc(companyExpenses.category)),
   ]);
 
-  const actorMap = await loadActorMap(
-    rows.flatMap((r) => [r.exp.recordedByUserId, r.exp.voidedByUserId]),
-  );
+  const [actorMap, attachmentCounts] = await Promise.all([
+    loadActorMap(
+      rows.flatMap((r) => [r.exp.recordedByUserId, r.exp.voidedByUserId]),
+    ),
+    getAttachmentCountsByTransactionIds(
+      "COMPANY_EXPENSE",
+      rows.map((r) => r.exp.id),
+    ),
+  ]);
 
   const total = Number(countRows[0]?.total ?? 0);
   const totalPages = Math.max(1, Math.ceil(total / filter.pageSize));
@@ -1079,6 +1088,7 @@ export async function listCompanyExpensesWorkspace(
       referenceNumber: r.exp.referenceNumber,
       notes: r.exp.notes,
       receiptUrl: r.exp.receiptUrl,
+      attachmentCount: attachmentCounts.get(r.exp.id) ?? 0,
       recordedBy: r.exp.recordedByUserId
         ? (actorMap.get(r.exp.recordedByUserId) ?? null)
         : null,
@@ -1210,9 +1220,15 @@ export async function listCompanyOtherIncomesWorkspace(
       .offset((filter.page - 1) * filter.pageSize),
   ]);
 
-  const actorMap = await loadActorMap(
-    rows.flatMap((r) => [r.inc.recordedByUserId, r.inc.voidedByUserId]),
-  );
+  const [actorMap, attachmentCounts] = await Promise.all([
+    loadActorMap(
+      rows.flatMap((r) => [r.inc.recordedByUserId, r.inc.voidedByUserId]),
+    ),
+    getAttachmentCountsByTransactionIds(
+      "OTHER_INCOME",
+      rows.map((r) => r.inc.id),
+    ),
+  ]);
 
   const total = Number(countRows[0]?.total ?? 0);
   const totalPages = Math.max(1, Math.ceil(total / filter.pageSize));
@@ -1234,6 +1250,7 @@ export async function listCompanyOtherIncomesWorkspace(
       referenceNumber: r.inc.referenceNumber,
       notes: r.inc.notes,
       receiptUrl: r.inc.receiptUrl,
+      attachmentCount: attachmentCounts.get(r.inc.id) ?? 0,
       recordedBy: r.inc.recordedByUserId
         ? (actorMap.get(r.inc.recordedByUserId) ?? null)
         : null,

@@ -27,7 +27,8 @@ function getActionTone(action: string) {
     action.includes("RATE_LIMITED") ||
     action.includes("DEACTIVATED") ||
     action.includes("VOIDED") ||
-    action.includes("REFUND_CREATED")
+    action.includes("REFUND_CREATED") ||
+    action.includes("DELETED")
   ) {
     return "danger" as const;
   }
@@ -35,6 +36,7 @@ function getActionTone(action: string) {
     action.includes("SUCCESS") ||
     action.includes("CREATED") ||
     action.includes("RECORDED") ||
+    action.includes("UPLOADED") ||
     action.includes("RESTORED") ||
     action.includes("BOOTSTRAP")
   ) {

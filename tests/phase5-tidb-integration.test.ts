@@ -1,5 +1,5 @@
 import "@/db/load-env";
-import { eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDbPool, getDb } from "@/db";
 import {
@@ -108,11 +108,17 @@ describe.skipIf(!SHOULD_RUN)(
 
     let hadExistingAccounts = false;
     let existingSequenceKeys = new Set<string>();
+    let existingSequenceValues = new Map<string, number>();
     let existingAuditMaxId = 0;
+    let existingLedgerMaxId = 0;
+    let baselineCash: Awaited<
+      ReturnType<typeof loadFinancialAccountsAndCashPositionUnchecked>
+    >["cashPosition"];
+    let baselineDecFlow: Awaited<ReturnType<typeof loadPeriodCashFlowUnchecked>>;
 
     beforeAll(async () => {
       const db = getDb();
-      const [dbUsers, accs, seqs, lastAudit] = await Promise.all([
+      const [dbUsers, accs, seqs, lastAudit, lastLedger] = await Promise.all([
         db
           .select({
             id: users.id,
@@ -123,8 +129,14 @@ describe.skipIf(!SHOULD_RUN)(
           })
           .from(users),
         db.select({ id: financialAccounts.id }).from(financialAccounts).limit(1),
-        db.select({ key: codeSequences.sequenceKey }).from(codeSequences),
+        db
+          .select({
+            key: codeSequences.sequenceKey,
+            lastValue: codeSequences.lastValue,
+          })
+          .from(codeSequences),
         db.select({ id: auditLogs.id }).from(auditLogs),
+        db.select({ id: companyLedgerEntries.id }).from(companyLedgerEntries),
       ]);
 
       const active = dbUsers.filter((u) => u.isActive);
@@ -142,20 +154,39 @@ describe.skipIf(!SHOULD_RUN)(
 
       hadExistingAccounts = accs.length > 0;
       existingSequenceKeys = new Set(seqs.map((s) => s.key));
+      existingSequenceValues = new Map(seqs.map((s) => [s.key, s.lastValue]));
       existingAuditMaxId = lastAudit.reduce(
         (max, r) => (r.id > max ? r.id : max),
         0,
+      );
+      existingLedgerMaxId = lastLedger.reduce(
+        (max, r) => (r.id > max ? r.id : max),
+        0,
+      );
+
+      baselineCash = (await loadFinancialAccountsAndCashPositionUnchecked())
+        .cashPosition;
+      baselineDecFlow = await loadPeriodCashFlowUnchecked(
+        "2026-12-01",
+        "2026-12-31",
       );
     }, 30_000);
 
     afterAll(async () => {
       const db = getDb();
       try {
-        // 1. Delete reversals first (self-FK on company_ledger_entries)
+        // 1. Delete ONLY ledger entries created during this test run (preserve real company records!)
         await db
           .delete(companyLedgerEntries)
-          .where(isNotNull(companyLedgerEntries.reversesEntryId));
-        await db.delete(companyLedgerEntries);
+          .where(
+            and(
+              gt(companyLedgerEntries.id, existingLedgerMaxId),
+              isNotNull(companyLedgerEntries.reversesEntryId),
+            ),
+          );
+        await db
+          .delete(companyLedgerEntries)
+          .where(gt(companyLedgerEntries.id, existingLedgerMaxId));
 
         if (createdEmployeePublicIds.length > 0) {
           const empRows = await db
@@ -266,6 +297,14 @@ describe.skipIf(!SHOULD_RUN)(
             await db
               .delete(codeSequences)
               .where(eq(codeSequences.sequenceKey, key));
+          } else {
+            const prevVal = existingSequenceValues.get(key);
+            if (prevVal !== undefined) {
+              await db
+                .update(codeSequences)
+                .set({ lastValue: prevVal })
+                .where(eq(codeSequences.sequenceKey, key));
+            }
           }
         }
       } finally {
@@ -288,9 +327,33 @@ describe.skipIf(!SHOULD_RUN)(
       const cashAcc = initialCash.accounts.find((a) => a.isDefaultCash)!;
       expect(bankAcc).toBeDefined();
       expect(cashAcc).toBeDefined();
-      expect(initialCash.hasAnyOpeningBalanceConfigured).toBe(false);
 
-      // 2. Add a 3rd UPI account & test explicit ₹0.00 opening balance vs unconfigured
+      // 2. Add isolated QA Bank, QA Cash & QA UPI accounts to test opening balances non-destructively
+      const qaBankRes = await createFinancialAccountService(
+        memberA,
+        {
+          name: "QA Isolated Bank Account",
+          accountType: "BANK",
+          institutionName: "QA Bank",
+        },
+        testCtx,
+      );
+      expect(qaBankRes.ok, qaBankRes.error).toBe(true);
+      const qaBankPublicId = qaBankRes.data!.publicId;
+      createdAccountPublicIds.push(qaBankPublicId);
+
+      const qaCashRes = await createFinancialAccountService(
+        memberB,
+        {
+          name: "QA Isolated Cash Box",
+          accountType: "CASH",
+        },
+        testCtx,
+      );
+      expect(qaCashRes.ok, qaCashRes.error).toBe(true);
+      const qaCashPublicId = qaCashRes.data!.publicId;
+      createdAccountPublicIds.push(qaCashPublicId);
+
       const upiRes = await createFinancialAccountService(
         memberB,
         {
@@ -304,14 +367,22 @@ describe.skipIf(!SHOULD_RUN)(
       const upiPublicId = upiRes.data!.publicId;
       createdAccountPublicIds.push(upiPublicId);
 
-      // Record opening balances: Bank ₹50,000, Cash ₹5,000, UPI explicit ₹0.00
+      // Verify newly created QA accounts start unconfigured (not ₹0.00)
+      const afterQaCreate =
+        await loadFinancialAccountsAndCashPositionUnchecked();
+      expect(
+        afterQaCreate.accounts.find((a) => a.publicId === upiPublicId)
+          ?.hasOpeningBalance,
+      ).toBe(false);
+
+      // Record opening balances: QA Bank ₹50,000, QA Cash ₹5,000, QA UPI explicit ₹0.00
       const obBank = await recordAccountOpeningBalanceService(
         memberA,
         {
-          accountPublicId: bankAcc.publicId,
+          accountPublicId: qaBankPublicId,
           amountInr: "50000.00",
           effectiveDate: "2026-12-01",
-          description: "Initial Primary Bank balance",
+          description: "Initial QA Bank balance",
         },
         testCtx,
       );
@@ -322,7 +393,7 @@ describe.skipIf(!SHOULD_RUN)(
       const dupOb = await recordAccountOpeningBalanceService(
         superAdminActor,
         {
-          accountPublicId: bankAcc.publicId,
+          accountPublicId: qaBankPublicId,
           amountInr: "60000.00",
           effectiveDate: "2026-12-01",
           description: "Duplicate opening balance attempt",
@@ -334,10 +405,10 @@ describe.skipIf(!SHOULD_RUN)(
       const obCash = await recordAccountOpeningBalanceService(
         memberB,
         {
-          accountPublicId: cashAcc.publicId,
+          accountPublicId: qaCashPublicId,
           amountInr: "5000.00",
           effectiveDate: "2026-12-01",
-          description: "Initial Cash Drawer balance",
+          description: "Initial QA Cash balance",
         },
         testCtx,
       );
@@ -359,7 +430,7 @@ describe.skipIf(!SHOULD_RUN)(
       const adjPlus = await adjustAccountOpeningBalanceService(
         memberA,
         {
-          accountPublicId: bankAcc.publicId,
+          accountPublicId: qaBankPublicId,
           deltaAmountInr: "+2500.00",
           effectiveDate: "2026-12-02",
           reason: "Reconciled missed bank credit before Dec 1",
@@ -371,7 +442,7 @@ describe.skipIf(!SHOULD_RUN)(
       const adjMinus = await adjustAccountOpeningBalanceService(
         memberB,
         {
-          accountPublicId: bankAcc.publicId,
+          accountPublicId: qaBankPublicId,
           deltaAmountInr: "-2500.00",
           effectiveDate: "2026-12-02",
           reason: "Reverted adjustment after bank statement verification",
@@ -993,27 +1064,47 @@ describe.skipIf(!SHOULD_RUN)(
         beforeFailCash.cashPosition.consolidatedBalancePaise,
       );
 
-      // 7. Final End-to-End Worked Numerical Reconciliation (Dec 2026)
-      // Opening ₹55,000 (Bank ₹50,000, Cash ₹5,000)
+      // 7. Final End-to-End Worked Numerical Reconciliation (Dec 2026) — verified as exact deltas over live baseline
+      // Opening +₹55,000 (Bank +₹50,000, Cash +₹5,000)
       // + Project Payment ₹2,000 (Bank) + Other Income ₹200 (Bank) = ₹2,200 Income
       // - Project Expense ₹500 (Bank) - Company Exp ₹8,000 (Bank) - Company Exp ₹300 (Cash) - Salary Paid ₹12,000 (Bank) = ₹20,800 Expenditure
       // Transfer Bank -> Cash ₹2,000 (net consolidated 0)
-      // Expected: Bank ₹29,700, Cash ₹6,700, Consolidated ₹36,400, Net Cash Flow -₹18,600
+      // Expected deltas: Bank +₹29,700, Cash +₹6,700, Consolidated +₹36,400, Net Cash Flow -₹18,600
       const finalCash = await loadFinancialAccountsAndCashPositionUnchecked();
-      expect(finalCash.cashPosition.openingBalancePaise).toBe(5_500_000);
-      expect(finalCash.cashPosition.bankBalancePaise).toBe(2_970_000);
-      expect(finalCash.cashPosition.cashBalancePaise).toBe(670_000);
-      expect(finalCash.cashPosition.upiBalancePaise).toBe(0);
-      expect(finalCash.cashPosition.consolidatedBalancePaise).toBe(3_640_000);
+      expect(
+        finalCash.cashPosition.openingBalancePaise -
+          baselineCash.openingBalancePaise,
+      ).toBe(5_500_000);
+      expect(
+        finalCash.cashPosition.bankBalancePaise - baselineCash.bankBalancePaise,
+      ).toBe(2_970_000);
+      expect(
+        finalCash.cashPosition.cashBalancePaise - baselineCash.cashBalancePaise,
+      ).toBe(670_000);
+      expect(
+        finalCash.cashPosition.upiBalancePaise - baselineCash.upiBalancePaise,
+      ).toBe(0);
+      expect(
+        finalCash.cashPosition.consolidatedBalancePaise -
+          baselineCash.consolidatedBalancePaise,
+      ).toBe(3_640_000);
 
       const decFlow = await loadPeriodCashFlowUnchecked(
         "2026-12-01",
         "2026-12-31",
       );
-      expect(decFlow.totalIncomePaise).toBe(220_000);
-      expect(decFlow.totalExpenditurePaise).toBe(2_080_000);
-      expect(decFlow.netCashFlowPaise).toBe(-1_860_000);
-      expect(decFlow.periodClosingCashPaise).toBe(3_640_000);
+      expect(decFlow.totalIncomePaise - baselineDecFlow.totalIncomePaise).toBe(
+        220_000,
+      );
+      expect(
+        decFlow.totalExpenditurePaise - baselineDecFlow.totalExpenditurePaise,
+      ).toBe(2_080_000);
+      expect(decFlow.netCashFlowPaise - baselineDecFlow.netCashFlowPaise).toBe(
+        -1_860_000,
+      );
+      expect(
+        decFlow.periodClosingCashPaise - baselineDecFlow.periodClosingCashPaise,
+      ).toBe(3_640_000);
     }, 60_000);
   },
 );

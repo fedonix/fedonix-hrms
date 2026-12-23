@@ -26,6 +26,7 @@ import {
   type EmployeeListFilterInput,
 } from "@/lib/validators/employees";
 import { requireMemberAccess } from "@/server/auth/guards";
+import { getAttachmentCountsByTransactionIds } from "@/server/queries/attachments";
 import { escapeLikePattern } from "@/server/queries/clients";
 import type { LedgerActorDto } from "@/server/queries/finance";
 import { resolveSalaryRevisionForPeriod } from "@/server/services/salaries";
@@ -96,6 +97,7 @@ export interface EmployeeSalaryPaymentRowDto {
   accountName: string;
   referenceNumber: string | null;
   notes: string | null;
+  attachmentCount: number;
   recordedBy: LedgerActorDto | null;
   createdAt: string;
   isVoided: boolean;
@@ -423,9 +425,9 @@ export async function loadEmployeeProfileUnchecked(
     ),
   );
 
-  const actorRows =
+  const [actorRows, attachmentCounts] = await Promise.all([
     userIds.length > 0
-      ? await db
+      ? db
           .select({
             id: users.id,
             username: users.username,
@@ -433,7 +435,12 @@ export async function loadEmployeeProfileUnchecked(
           })
           .from(users)
           .where(inArray(users.id, userIds))
-      : [];
+      : Promise.resolve([]),
+    getAttachmentCountsByTransactionIds(
+      "SALARY_PAYMENT",
+      payRows.map((p) => p.pay.id),
+    ),
+  ]);
   const actorMap = new Map<number, LedgerActorDto>(
     actorRows.map((u) => [
       u.id,
@@ -534,6 +541,7 @@ export async function loadEmployeeProfileUnchecked(
     accountName: p.accountName,
     referenceNumber: p.pay.referenceNumber,
     notes: p.pay.notes,
+    attachmentCount: attachmentCounts.get(p.pay.id) ?? 0,
     recordedBy: p.pay.recordedByUserId
       ? (actorMap.get(p.pay.recordedByUserId) ?? null)
       : null,

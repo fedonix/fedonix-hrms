@@ -34,6 +34,7 @@ import {
   type ProjectFinanceListFilterInput,
 } from "@/lib/validators/finance";
 import { requireMemberAccess } from "@/server/auth/guards";
+import { getAttachmentCountsByTransactionIds } from "@/server/queries/attachments";
 import { escapeLikePattern } from "@/server/queries/clients";
 
 export interface LedgerActorDto {
@@ -57,6 +58,7 @@ export interface ProjectPaymentDto {
   notes: string | null;
   receiptUrl: string | null;
   receiptPublicId: string | null;
+  attachmentCount: number;
   recordedBy: LedgerActorDto | null;
   createdAt: string;
   isVoided: boolean;
@@ -101,6 +103,7 @@ export interface ProjectExpenseDto {
   notes: string | null;
   receiptUrl: string | null;
   receiptPublicId: string | null;
+  attachmentCount: number;
   recordedBy: LedgerActorDto | null;
   createdAt: string;
   isVoided: boolean;
@@ -275,7 +278,12 @@ export async function loadProjectFinanceWorkspaceUnchecked(
     ),
   );
 
-  const [actorRows, accountRows] = await Promise.all([
+  const [
+    actorRows,
+    accountRows,
+    paymentAttachmentCounts,
+    expenseAttachmentCounts,
+  ] = await Promise.all([
     userIds.length > 0
       ? db
           .select({
@@ -296,6 +304,14 @@ export async function loadProjectFinanceWorkspaceUnchecked(
           .from(financialAccounts)
           .where(inArray(financialAccounts.id, accountIds))
       : Promise.resolve([]),
+    getAttachmentCountsByTransactionIds(
+      "PROJECT_PAYMENT",
+      paymentRows.map((p) => p.id),
+    ),
+    getAttachmentCountsByTransactionIds(
+      "PROJECT_EXPENSE",
+      expenseRows.map((e) => e.id),
+    ),
   ]);
 
   const actorMap = new Map<number, LedgerActorDto>(
@@ -394,6 +410,7 @@ export async function loadProjectFinanceWorkspaceUnchecked(
       notes: row.notes,
       receiptUrl: row.receiptUrl,
       receiptPublicId: row.receiptPublicId,
+      attachmentCount: paymentAttachmentCounts.get(row.id) ?? 0,
       recordedBy: row.recordedByUserId
         ? (actorMap.get(row.recordedByUserId) ?? null)
         : null,
@@ -435,6 +452,7 @@ export async function loadProjectFinanceWorkspaceUnchecked(
       notes: row.notes,
       receiptUrl: row.receiptUrl,
       receiptPublicId: row.receiptPublicId,
+      attachmentCount: expenseAttachmentCounts.get(row.id) ?? 0,
       recordedBy: row.recordedByUserId
         ? (actorMap.get(row.recordedByUserId) ?? null)
         : null,

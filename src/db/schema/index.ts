@@ -20,6 +20,9 @@ import {
 } from "drizzle-orm/mysql-core";
 
 import {
+  ATTACHMENT_RESOURCE_TYPES,
+  ATTACHMENT_STATUSES,
+  ATTACHMENT_TRANSACTION_TYPES,
   CLIENT_STATUSES,
   CLIENT_TYPES,
   CREDENTIAL_FIELD_SCOPES,
@@ -40,6 +43,9 @@ import {
 } from "@/lib/constants/enums";
 
 export {
+  ATTACHMENT_RESOURCE_TYPES,
+  ATTACHMENT_STATUSES,
+  ATTACHMENT_TRANSACTION_TYPES,
   CLIENT_STATUSES,
   CLIENT_TYPES,
   CREDENTIAL_FIELD_SCOPES,
@@ -58,6 +64,9 @@ export {
   SALARY_PAYMENT_KINDS,
   SALARY_PERIOD_STATUSES,
   USER_ROLES,
+  type AttachmentResourceType,
+  type AttachmentStatus,
+  type AttachmentTransactionType,
   type ClientStatus,
   type ClientType,
   type CredentialFieldScope,
@@ -1283,6 +1292,84 @@ export const salaryPayments = mysqlTable(
   ],
 );
 
+/**
+ * 23. financial_attachments
+ * Dedicated multi-attachment receipt & proof metadata table spanning all five
+ * financial transaction types (PROJECT_PAYMENT, PROJECT_EXPENSE, COMPANY_EXPENSE,
+ * OTHER_INCOME, SALARY_PAYMENT). Supports two-phase deletion reconciliation with
+ * Cloudinary while preserving all historical Phase 4/5 single-column receipt fields.
+ */
+export const financialAttachments = mysqlTable(
+  "financial_attachments",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    transactionType: mysqlEnum(
+      "transaction_type",
+      ATTACHMENT_TRANSACTION_TYPES,
+    ).notNull(),
+    transactionId: bigint("transaction_id", {
+      mode: "number",
+      unsigned: true,
+    }).notNull(),
+    transactionPublicId: char("transaction_public_id", { length: 26 }).notNull(),
+    projectPublicId: char("project_public_id", { length: 26 }),
+    originalFilename: varchar("original_filename", { length: 255 }).notNull(),
+    cloudinaryPublicId: varchar("cloudinary_public_id", {
+      length: 255,
+    }).notNull(),
+    secureUrl: varchar("secure_url", { length: 512 }).notNull(),
+    resourceType: mysqlEnum(
+      "resource_type",
+      ATTACHMENT_RESOURCE_TYPES,
+    ).notNull(),
+    fileFormat: varchar("file_format", { length: 16 }).notNull(),
+    mimeType: varchar("mime_type", { length: 64 }).notNull(),
+    fileSizeBytes: int("file_size_bytes", { unsigned: true }).notNull(),
+    uploadedByUserId: bigint("uploaded_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    uploadedAt: timestamp("uploaded_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    status: mysqlEnum("status", ATTACHMENT_STATUSES)
+      .notNull()
+      .default("ACTIVE"),
+    deletedAt: timestamp("deleted_at", { mode: "date" }),
+    deletedByUserId: bigint("deleted_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    deleteReason: varchar("delete_reason", { length: 500 }),
+    deleteError: varchar("delete_error", { length: 500 }),
+    deleteAttempts: smallint("delete_attempts", { unsigned: true })
+      .notNull()
+      .default(0),
+    lastDeleteAttemptAt: timestamp("last_delete_attempt_at", { mode: "date" }),
+  },
+  (table) => [
+    uniqueIndex("uq_fin_attachments_public_id").on(table.publicId),
+    uniqueIndex("uq_fin_attachments_cloud_pid").on(table.cloudinaryPublicId),
+    index("idx_fin_attachments_tx_status").on(
+      table.transactionType,
+      table.transactionId,
+      table.status,
+    ),
+    index("idx_fin_attachments_tx_pub_status").on(
+      table.transactionType,
+      table.transactionPublicId,
+      table.status,
+    ),
+    index("idx_fin_attachments_status_uploaded").on(
+      table.status,
+      table.uploadedAt,
+    ),
+  ],
+);
+
 export type UserRecord = typeof users.$inferSelect;
 export type NewUserRecord = typeof users.$inferInsert;
 export type SessionRecord = typeof sessions.$inferSelect;
@@ -1328,3 +1415,6 @@ export type SalaryPeriodRecord = typeof salaryPeriods.$inferSelect;
 export type NewSalaryPeriodRecord = typeof salaryPeriods.$inferInsert;
 export type SalaryPaymentRecord = typeof salaryPayments.$inferSelect;
 export type NewSalaryPaymentRecord = typeof salaryPayments.$inferInsert;
+export type FinancialAttachmentRecord = typeof financialAttachments.$inferSelect;
+export type NewFinancialAttachmentRecord =
+  typeof financialAttachments.$inferInsert;

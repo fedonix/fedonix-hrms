@@ -1,20 +1,19 @@
 # FEDONIX – Business Solutions: Project Status
 
-**Current Phase:** Phase 5 — Company Finance & Salary Management Implemented & Verified  
-**Status:** Verified Against Live TiDB Cloud (`fedonix_hrms`) — Phases 1–5 Complete
+**Current Phase:** Phase 6 — Receipt & Attachment Management Implemented & Verified  
+**Status:** Verified Against Live TiDB Cloud (`fedonix_hrms`) — Phases 1–6 Complete
 
 ---
 
-## Phase 5 Verification Summary
+## Phase 6 Verification Summary
 
 | Deliverable | Status | Verified Result |
 | :--- | :---: | :--- |
-| TiDB Additive Schema & Migration (`0004_phase5_company_finance_salaries.sql`) | **Verified Live** | Applied cleanly to TiDB Cloud (`fedonix_hrms`) with idempotency confirmed; added 10 new tables (`financial_accounts`, `project_payment_refunds`, `company_ledger_entries`, `company_expenses`, `company_other_incomes`, `account_transfers`, `employees`, `employee_salary_revisions`, `salary_periods`, `salary_payments`) and nullable `account_id` on Phase 4 ledgers (**23 tables**, **63 FKs**, **5 migrations**); zero test residue |
-| Authoritative Ledger, Accounts, Opening Balances & Transfers | **Verified Live** | Bootstrapped `ACC-0001` (`Primary Bank Account`) & `ACC-0002` (`Company Cash Drawer`), database-enforced `UNIQUE(source_type, source_id, entry_role)` anti-double-counting, immutable opening balances (₹0.00 distinct from unconfigured) + signed adjustments, IST void reversals (Decision 3), historical unknown-account reconciliation, and zero-sum internal transfers |
-| Phase 4 Project Finance Integration & Actual Client Refunds | **Verified Live** | 1:1 transactional sync of project payments/expenses into `company_ledger_entries`, optional account selector with `CASH`/non-`CASH` defaults (Decision 6), and separate `project_payment_refunds` (`RFD-0001`) distinguishing Gross Received, Client Refunds, Net Received, Outstanding, Available Project Cash, and preserved Project Profit (Decision 4) |
-| Operating Expenses, Other Income, Employees & Salaries | **Verified Live** | Company operating expenses (blocking salary categories), non-project income & vendor refunds, decoupled employee directory (optional 1:1 login link), immutable effective-dated salary revisions (Decision 5: 1st of month / mid-month -> next month, no pro-rata), accrual-only batch monthly payroll (`salary_periods`), partial/advance/bonus payouts, and TiDB `FOR UPDATE` concurrency-safe duplicate-salary lock |
-| Phase 5 UI Routes, Redirects & Six-User Access | **Complete** | Implemented `/finance`, `/finance/company-expenses`, `/finance/income`, `/finance/cash-register`, `/finance/salaries`, `/finance/reports`, `/employees`, `/employees/[publicId]`; converted `/finance/company`, `/salaries`, `/reports` placeholders to server redirects; equal operational access across all 6 active accounts (`1 SUPER_ADMIN` + `5 MEMBER`) |
-| Automated Checks, Production Build, Bundle Scan & QA | **Verified** | `pnpm typecheck` (0 errors), `pnpm lint` (0 errors, 0 warnings), `pnpm test` (86/86 default; **97/97** with live TiDB integration across Phases 1–5), `pnpm build` (35 routes + Proxy), static bundle scan (42 chunks, **0 schema/secret leaks**), 10/10 unauth redirects & responsive visual checks (`375px` / `768px` / `1440px`) |
+| TiDB Additive Schema & Migration (`0005_phase6_receipt_attachments.sql`) | **Verified Live** | Applied cleanly to TiDB Cloud (`fedonix_hrms`) with idempotency confirmed; added `financial_attachments` table (**24 total tables**, **6 applied migrations**) while preserving all Phase 1–5 tables, legacy receipt columns, and existing live company opening balance entries (`LDG-000001`–`LDG-000003`) untouched |
+| Signed Direct Browser Uploads & Cloudinary Integration | **Verified** | Server-signed Cloudinary uploads (`image/upload` for JPG/JPEG/PNG/WEBP, `raw/upload` for PDF) with server-generated ULID `public_id`, configurable `RECEIPT_MAX_FILE_SIZE_MB` (default `10 MB`), 15-min HMAC-SHA256 `uploadGrantToken` binding actor + transaction + asset, and per-user rate limiting (`40 / 15 min`) |
+| Safe Two-Phase Deletion, Reconciliation & Preservation Rules | **Verified Live** | Row-locked `ACTIVE -> DELETING -> DELETED / DELETE_FAILED` state machine with signed Cloudinary `destroy` (`invalidate=true`), UI **Retry Cleanup** reconciliation on storage failures, fail-closed transactional audit logging (`RECEIPT_ATTACHMENT_UPLOADED`, `RECEIPT_ATTACHMENT_DELETED`, `RECEIPT_ATTACHMENT_DELETE_FAILED`), archived-project read-only enforcement, and zero auto-deletion on void/archive |
+| Multi-Attachment UI Across All 5 Financial Modules | **Complete** | Integrated drag-and-drop receipt picker on creation forms and shared `ReceiptAttachmentsModal` (live progress bar, inline image & PDF preview via authenticated `/api/attachments/[publicId]/file` proxy, open/download, confirmation dialog with reason, retry states, batched `Receipts (N)` counters) across Project Payments, Project Expenses, Company Expenses, Other Income, and Salary Payments |
+| Automated Checks, Production Build, Bundle Scan & QA | **Verified** | `pnpm typecheck` (0 errors), `pnpm lint` (0 errors, 0 warnings), `pnpm test` (102/102 default; **114/114** across 26/26 files with live TiDB integration Phases 1–6), `pnpm build` (39 routes + Proxy), static bundle scan (45 chunks, **0 live secret/Cloudinary config leaks**), live HTTP `401`/`403` probes, unauth redirects & responsive visual QA (`375px` / `768px` / `1440px`) |
 
 ---
 
@@ -25,17 +24,18 @@
 - **Phase 3:** AES-256-GCM Envelope-Encrypted Credential Vault (`credentials`, `credential_fields`, KEK/DEK rotation CLIs, fail-closed reveal/copy endpoints, 30s ephemeral UI). *(Awaiting operator production `CREDENTIAL_MASTER_KEY_V1` provisioning & recovery drill before live secret onboarding.)*
 - **Phase 4:** Project Finance Ledger & Metrics (`projects.contract_amount_paise`, `project_payments`, `project_expenses`, `/projects/[publicId]/finance`, `/finance/projects`).
 - **Phase 5:** Company Finance, Authoritative Cash Register, Cash/Bank Accounts, Client Refunds, Decoupled Employees, Effective-Dated Salary Revisions, Monthly Payroll & Separated Financial Reports.
+- **Phase 6:** Receipt & Attachment Management (`financial_attachments`, signed direct Cloudinary uploads for PDF/JPG/JPEG/PNG/WEBP up to 10 MB, authenticated preview/download proxy, two-phase deletion reconciliation, integrated across all 5 financial transaction workflows).
 
 ---
 
 ## Required Operator Actions
 
-1. **Authenticated Phase 5 UI Walkthrough:** Sign in and verify opening balance setup in `/finance/cash-register`, operating expenses, other income, employee onboarding & salary revisions, monthly payroll generation/payouts, and financial reports across `375px`, `768px`, and `1440px`.
-2. **Production Migration Rollout:** Run `pnpm db:migrate` against production TiDB after taking a logical backup when deploying Phase 5.
-3. **Carryover Pre-Production Items (from Phases 1 & 3):** Provision production `CREDENTIAL_MASTER_KEY_V1` with offline escrow + recovery drill; supply `src/app/icon.png` and `src/assets/brand/fedonix-logo-light.png` (Phase 7); verify Cloudinary SHA-1/SHA-256 signing & add sign-route rate limiting before activating receipt/portfolio uploads in Phase 6.
+1. **Authenticated Phase 6 Live Cloudinary Walkthrough:** Sign in and upload a real image (JPG/PNG/WEBP) and PDF receipt on a real transaction to confirm end-to-end live Cloudinary acceptance, inline preview, download, deletion, and `/audit` trail rendering across `375px`, `768px`, and `1440px`. (If your Cloudinary cloud requires SHA-1 signatures, set `CLOUDINARY_SIGNATURE_ALGORITHM=sha1`.)
+2. **Production Migration Rollout:** Run `pnpm db:migrate` against production TiDB after taking a logical backup when deploying Phases 5–6.
+3. **Carryover Pre-Production Items (from Phases 1 & 3):** Provision production `CREDENTIAL_MASTER_KEY_V1` with offline escrow + recovery drill; supply `src/app/icon.png` and `src/assets/brand/fedonix-logo-light.png`.
 
 ---
 
 ## Next Phase (Awaiting Explicit Approval)
 
-**Phase 6:** Website Portfolio, Direct Cloudinary Image & Receipt Uploads, and WhatsApp Portfolio Generator.
+**Phase 7:** Website Portfolio, WhatsApp Portfolio Generator, Brand Polishing & Handovers.

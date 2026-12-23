@@ -42,6 +42,11 @@ const serverEnvSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v && v.trim().length > 0 ? v.trim() : "fedonix")),
+  CLOUDINARY_SIGNATURE_ALGORITHM: z
+    .enum(["sha1", "sha256"])
+    .optional()
+    .default("sha256"),
+  RECEIPT_MAX_FILE_SIZE_MB: intFromEnv(10, 1, 25),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -90,6 +95,8 @@ export interface CloudinaryConfig {
   apiKey: string;
   apiSecret: string;
   folderPrefix: string;
+  signatureAlgorithm?: "sha1" | "sha256";
+  maxReceiptFileSizeBytes?: number;
 }
 
 export function getCloudinaryConfig(): CloudinaryConfig | null {
@@ -106,5 +113,12 @@ export function getCloudinaryConfig(): CloudinaryConfig | null {
     apiKey: env.CLOUDINARY_API_KEY,
     apiSecret: env.CLOUDINARY_API_SECRET,
     folderPrefix: env.CLOUDINARY_UPLOAD_FOLDER_PREFIX,
+    signatureAlgorithm: env.CLOUDINARY_SIGNATURE_ALGORITHM,
+    maxReceiptFileSizeBytes: env.RECEIPT_MAX_FILE_SIZE_MB * 1024 * 1024,
   };
+}
+
+export function getReceiptMaxFileSizeBytes(): number {
+  const env = getServerEnv();
+  return env.RECEIPT_MAX_FILE_SIZE_MB * 1024 * 1024;
 }

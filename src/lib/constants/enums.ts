@@ -123,3 +123,45 @@ export const SALARY_PERIOD_STATUSES = [
   "PAID",
 ] as const;
 export type SalaryPeriodStatus = (typeof SALARY_PERIOD_STATUSES)[number];
+
+// Phase 6 — Receipt & Attachment Management
+export const ATTACHMENT_TRANSACTION_TYPES = [
+  "PROJECT_PAYMENT",
+  "PROJECT_EXPENSE",
+  "COMPANY_EXPENSE",
+  "OTHER_INCOME",
+  "SALARY_PAYMENT",
+] as const;
+export type AttachmentTransactionType =
+  (typeof ATTACHMENT_TRANSACTION_TYPES)[number];
+
+export const ATTACHMENT_RESOURCE_TYPES = ["image", "raw"] as const;
+export type AttachmentResourceType = (typeof ATTACHMENT_RESOURCE_TYPES)[number];
+
+export const ATTACHMENT_STATUSES = [
+  "ACTIVE",
+  "DELETING",
+  "DELETE_FAILED",
+  "DELETED",
+] as const;
+export type AttachmentStatus = (typeof ATTACHMENT_STATUSES)[number];
+
+export const ALLOWED_RECEIPT_MIME_TYPES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+export type AllowedReceiptMimeType =
+  (typeof ALLOWED_RECEIPT_MIME_TYPES)[number];
+
+export const ALLOWED_RECEIPT_FORMATS = [
+  "pdf",
+  "jpg",
+  "jpeg",
+  "png",
+  "webp",
+] as const;
+export type AllowedReceiptFormat = (typeof ALLOWED_RECEIPT_FORMATS)[number];
+
+export const DEFAULT_MAX_RECEIPT_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB

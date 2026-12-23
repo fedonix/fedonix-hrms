@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Lock, Pencil, Plus, Wallet } from "lucide-react";
 import { formatIstDateTime } from "@/lib/dates";
 import { PAYMENT_TYPE_LABELS } from "@/lib/validators/finance";
@@ -13,6 +14,10 @@ import type {
   ProjectPaymentRefundDto,
 } from "@/server/queries/finance";
 import { Button } from "@/components/ui/Button";
+import {
+  ReceiptAttachmentsModal,
+  type ReceiptModalTarget,
+} from "@/components/attachments/ReceiptAttachmentsModal";
 import { AddExpenseModal } from "@/components/finance/AddExpenseModal";
 import { AddPaymentModal } from "@/components/finance/AddPaymentModal";
 import { AddRefundModal } from "@/components/finance/AddRefundModal";
@@ -36,12 +41,16 @@ export function ProjectFinanceClient({
   categorySuggestions: string[];
   accounts?: FinancialAccountOptionDto[];
 }) {
+  const router = useRouter();
   const [contractOpen, setContractOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [refundTargetPayment, setRefundTargetPayment] =
     useState<ProjectPaymentDto | null>(null);
   const [voidTarget, setVoidTarget] = useState<VoidTargetSummary | null>(null);
+  const [receiptTarget, setReceiptTarget] = useState<ReceiptModalTarget | null>(
+    null,
+  );
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const { project, summary } = data;
@@ -193,6 +202,14 @@ export function ProjectFinanceClient({
         onVoidPayment={openVoidPayment}
         onRefundPayment={(payment) => setRefundTargetPayment(payment)}
         onVoidRefund={openVoidRefund}
+        onOpenReceipts={(payment) =>
+          setReceiptTarget({
+            transactionType: "PROJECT_PAYMENT",
+            transactionPublicId: payment.publicId,
+            referenceCode: payment.paymentCode,
+            subtitle: payment.description ?? `${PAYMENT_TYPE_LABELS[payment.paymentType]} Payment`,
+          })
+        }
       />
 
       {/* Project Expense Ledger */}
@@ -203,6 +220,14 @@ export function ProjectFinanceClient({
         isArchived={project.isArchived}
         onAddExpense={() => setExpenseOpen(true)}
         onVoidExpense={openVoidExpense}
+        onOpenReceipts={(expense) =>
+          setReceiptTarget({
+            transactionType: "PROJECT_EXPENSE",
+            transactionPublicId: expense.publicId,
+            referenceCode: expense.expenseCode,
+            subtitle: `${expense.category} · ${expense.description}`,
+          })
+        }
       />
 
       {/* Modals */}
@@ -253,6 +278,12 @@ export function ProjectFinanceClient({
         projectPublicId={project.publicId}
         target={voidTarget}
         onSuccess={(msg) => setFeedback(msg)}
+      />
+
+      <ReceiptAttachmentsModal
+        target={receiptTarget}
+        onClose={() => setReceiptTarget(null)}
+        onChanged={() => router.refresh()}
       />
     </div>
   );

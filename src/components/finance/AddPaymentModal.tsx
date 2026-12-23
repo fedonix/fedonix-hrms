@@ -13,8 +13,10 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_TYPE_LABELS,
 } from "@/lib/validators/finance";
+import { uploadMultipleReceiptsToTransaction } from "@/lib/client/receipt-upload";
 import { createProjectPaymentAction } from "@/server/actions/finance";
 import type { FinancialAccountOptionDto } from "@/server/queries/company-finance";
+import { ReceiptDropzoneInput } from "@/components/attachments/ReceiptDropzoneInput";
 import { Button } from "@/components/ui/Button";
 import { FormField, Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -107,6 +109,8 @@ function AddPaymentFormBody({
   const [referenceNumber, setReferenceNumber] = useState("");
   const [description, setDescription] = useState("");
   const [notes, setNotes] = useState("");
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -120,6 +124,7 @@ function AddPaymentFormBody({
     e.preventDefault();
     setError(null);
     setFieldErrors({});
+    setUploadStatus(null);
 
     startTransition(async () => {
       const res = await createProjectPaymentAction({
@@ -134,14 +139,36 @@ function AddPaymentFormBody({
         notes,
       });
 
-      if (!res.ok) {
+      if (!res.ok || !res.data) {
         setError(res.error ?? "Unable to record payment.");
         if (res.fieldErrors) setFieldErrors(res.fieldErrors);
         return;
       }
 
+      let finalMessage = res.message ?? "Payment recorded.";
+
+      if (receiptFiles.length > 0) {
+        setUploadStatus(`Uploading ${receiptFiles.length} receipt(s)...`);
+        const uploaded = await uploadMultipleReceiptsToTransaction({
+          files: receiptFiles,
+          transactionType: "PROJECT_PAYMENT",
+          transactionPublicId: res.data.publicId,
+          onProgress: (st) => {
+            setUploadStatus(
+              `Uploading receipt ${st.fileIndex + 1}/${st.totalFiles}: ${st.filename} (${st.percent}%)`,
+            );
+          },
+        });
+        setUploadStatus(null);
+        if (uploaded.failed.length > 0) {
+          finalMessage = `${finalMessage} ${uploaded.succeeded.length} receipt(s) uploaded, ${uploaded.failed.length} failed — open Receipts on ${res.data.paymentCode} to retry.`;
+        } else {
+          finalMessage = `${finalMessage} ${uploaded.succeeded.length} receipt(s) attached.`;
+        }
+      }
+
       onClose();
-      onSuccess(res.message ?? "Payment recorded.");
+      onSuccess(finalMessage);
       router.refresh();
     });
   }
@@ -309,7 +336,7 @@ function AddPaymentFormBody({
       <FormField
         label="Internal Notes"
         htmlFor="payment-notes"
-        hint="Optional internal notes. Receipt attachments will be supported in a future phase."
+        hint="Optional bank account or reconciliation remarks."
         error={fieldErrors.notes}
       >
         <Textarea
@@ -321,6 +348,18 @@ function AddPaymentFormBody({
           maxLength={5000}
         />
       </FormField>
+
+      <ReceiptDropzoneInput
+        files={receiptFiles}
+        onChange={setReceiptFiles}
+        disabled={isPending}
+      />
+
+      {uploadStatus && (
+        <div className="rounded-lg border border-brand-primary/35 bg-brand-muted/30 px-3.5 py-2 text-xs text-brand-accent">
+          {uploadStatus}
+        </div>
+      )}
 
       <div className="flex flex-col-reverse gap-2 border-t border-border-subtle pt-4 sm:flex-row sm:justify-end">
         <Button
