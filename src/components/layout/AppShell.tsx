@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  ArrowDownCircle,
   BarChart3,
+  BookOpen,
   Briefcase,
   Building2,
   ChevronDown,
@@ -16,8 +18,10 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Receipt,
   Settings,
   ShieldCheck,
+  UserCheck,
   Users,
   Wallet,
   WalletCards,
@@ -37,9 +41,13 @@ const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> 
   dashboard: LayoutDashboard,
   projects: FolderKanban,
   clients: Users,
+  employees: UserCheck,
   vault: KeyRound,
   "project-finance": WalletCards,
   "company-finance": Building2,
+  "company-expenses": Receipt,
+  "company-income": ArrowDownCircle,
+  "cash-register": BookOpen,
   salaries: Wallet,
   portfolio: Globe,
   handovers: FileCheck2,
@@ -71,10 +79,23 @@ export function AppShell({
   const [signingOut, setSigningOut] = useState(false);
 
   const navItems = getNavigationForRole(user.role);
+  const isNavItemActive = (href: string, exact?: boolean) =>
+    exact || href === "/"
+      ? pathname === href
+      : pathname === href || pathname.startsWith(`${href}/`);
+
   const activeItem =
-    navItems.find((item) =>
-      item.href === "/" ? pathname === "/" : pathname.startsWith(item.href),
-    ) ?? navItems[0];
+    navItems.find((item) => isNavItemActive(item.href, item.exact)) ??
+    navItems[0];
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileOpen]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -138,16 +159,14 @@ export function AppShell({
                 <ul className="space-y-0.5">
                   {items.map((item) => {
                     const Icon = ICON_MAP[item.icon];
-                    const isActive =
-                      item.href === "/"
-                        ? pathname === "/"
-                        : pathname.startsWith(item.href);
+                    const isActive = isNavItemActive(item.href, item.exact);
 
                     return (
                       <li key={item.id}>
                         <Link
                           href={item.href}
                           onClick={onNavigate}
+                          aria-current={isActive ? "page" : undefined}
                           className={`group flex min-h-10 items-center justify-between rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                             isActive
                               ? "bg-brand-muted text-text-primary border border-brand-primary/35"
@@ -200,6 +219,12 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-bg-canvas text-text-primary">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-brand-primary focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
       {/* Desktop Fixed Sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border-subtle bg-bg-surface lg:block">
         {renderNavContent()}
@@ -326,9 +351,16 @@ export function AppShell({
         </header>
 
         {/* Page Body */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8">
+        <main
+          id="main-content"
+          className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8"
+        >
           {children}
         </main>
+
+        <footer className="border-t border-border-subtle/70 px-4 py-3 text-center text-[11px] text-text-muted sm:px-6 lg:px-8 print:hidden">
+          FEDONIX – Business Solutions · Internal Operations Platform
+        </footer>
       </div>
     </div>
   );

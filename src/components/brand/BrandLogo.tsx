@@ -7,9 +7,9 @@ interface BrandLogoProps {
 }
 
 /**
- * Renders the user-supplied FEDONIX brand symbol (when present in public/brand/)
+ * Renders the user-supplied FEDONIX brand asset (when present in public/brand/)
  * paired with FEDONIX – BUSINESS SOLUTIONS typography. Preserves original asset
- * proportions via object-contain and never fabricates a logo mark when missing.
+ * proportions via w-auto + object-contain and never fabricates a logo mark.
  */
 export function BrandLogo({
   assets,
@@ -29,7 +29,9 @@ export function BrandLogo({
           <img
             src={symbolSrc}
             alt="FEDONIX"
-            className="h-7 w-7 shrink-0 object-contain"
+            width={977}
+            height={755}
+            className="h-7 w-auto shrink-0 object-contain"
           />
         ) : (
           <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-primary/50 bg-brand-muted font-mono text-xs font-bold text-brand-accent">
@@ -53,7 +55,9 @@ export function BrandLogo({
         <img
           src={assets.darkLogoUrl}
           alt="FEDONIX logo"
-          className="h-9 w-9 shrink-0 object-contain"
+          width={977}
+          height={755}
+          className="h-9 w-auto shrink-0 object-contain"
         />
         <div className="flex flex-col text-left">
           <span className="text-base font-extrabold tracking-[0.22em] text-text-primary leading-none">

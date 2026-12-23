@@ -25,22 +25,43 @@ function getActionTone(action: string) {
   if (
     action.includes("FAILED") ||
     action.includes("RATE_LIMITED") ||
-    action.includes("DEACTIVATED")
+    action.includes("DEACTIVATED") ||
+    action.includes("VOIDED") ||
+    action.includes("REFUND_CREATED") ||
+    action.includes("DELETED")
   ) {
     return "danger" as const;
   }
   if (
     action.includes("SUCCESS") ||
     action.includes("CREATED") ||
+    action.includes("RECORDED") ||
+    action.includes("UPLOADED") ||
     action.includes("RESTORED") ||
     action.includes("BOOTSTRAP")
   ) {
     return "positive" as const;
   }
   if (
+    action.includes("REVEALED") ||
+    action.includes("COPIED") ||
+    action.includes("KEY_ROTATED")
+  ) {
+    return "vault" as const;
+  }
+  if (
+    action.includes("CONTRACT") ||
+    action.includes("TRANSFER") ||
+    action.includes("SALARY_REVISION")
+  ) {
+    return "brand" as const;
+  }
+  if (
     action.includes("SETTING") ||
     action.includes("ROLE") ||
-    action.includes("ARCHIVED")
+    action.includes("ARCHIVED") ||
+    action.includes("ADJUSTED") ||
+    action.includes("RECONCILED")
   ) {
     return "warning" as const;
   }

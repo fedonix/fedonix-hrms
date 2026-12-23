@@ -93,6 +93,7 @@ export interface ProjectWorkspaceHeaderDto {
   name: string;
   projectType: string | null;
   status: ProjectStatus;
+  contractAmountPaise: number;
   isArchived: boolean;
   archivedAt: string | null;
   websiteUrl: string | null;
@@ -112,6 +113,7 @@ export interface ProjectDetailDto {
   description: string | null;
   websiteUrl: string | null;
   status: ProjectStatus;
+  contractAmountPaise: number;
   startDate: string | null;
   expectedDeliveryDate: string | null;
   actualCompletionDate: string | null;
@@ -393,6 +395,7 @@ export async function getProjectHeaderByPublicId(
       name: projects.name,
       projectType: projects.projectType,
       status: projects.status,
+      contractAmountPaise: projects.contractAmountPaise,
       isArchived: projects.isArchived,
       archivedAt: projects.archivedAt,
       websiteUrl: projects.websiteUrl,
@@ -415,6 +418,7 @@ export async function getProjectHeaderByPublicId(
     name: row.name,
     projectType: row.projectType,
     status: row.status,
+    contractAmountPaise: Number(row.contractAmountPaise),
     isArchived: row.isArchived,
     archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
     websiteUrl: row.websiteUrl,
@@ -519,6 +523,7 @@ export async function getProjectDetailByPublicId(
     description: project.description,
     websiteUrl: project.websiteUrl,
     status: project.status,
+    contractAmountPaise: Number(project.contractAmountPaise),
     startDate: project.startDate,
     expectedDeliveryDate: project.expectedDeliveryDate,
     actualCompletionDate: project.actualCompletionDate,

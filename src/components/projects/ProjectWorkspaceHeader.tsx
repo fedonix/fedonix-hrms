@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FolderKanban, LayoutGrid } from "lucide-react";
+import {
+  ClipboardCheck,
+  FolderKanban,
+  Globe,
+  IndianRupee,
+  KeyRound,
+  LayoutGrid,
+} from "lucide-react";
 import type { ProjectWorkspaceHeaderDto } from "@/server/queries/projects";
 import { Badge } from "@/components/ui/Badge";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -10,7 +17,7 @@ import { ProjectStatusBadge } from "@/components/ui/ProjectStatusBadge";
 
 /**
  * Extensible workspace tab registry. Future phases (3: Credential Vault,
- * 4: Project Finance, 7: Handover Documents) append additive sub-routes here
+ * 4: Project Finance, 7: Portfolio & Handovers) append additive sub-routes here
  * without modifying the Phase 2 Overview page.
  */
 function getProjectWorkspaceTabs(publicId: string) {
@@ -21,6 +28,34 @@ function getProjectWorkspaceTabs(publicId: string) {
       href: `/projects/${publicId}`,
       icon: LayoutGrid,
       exact: true,
+    },
+    {
+      id: "credentials",
+      label: "Credentials",
+      href: `/projects/${publicId}/credentials`,
+      icon: KeyRound,
+      exact: false,
+    },
+    {
+      id: "finance",
+      label: "Finance",
+      href: `/projects/${publicId}/finance`,
+      icon: IndianRupee,
+      exact: false,
+    },
+    {
+      id: "portfolio",
+      label: "Portfolio",
+      href: `/projects/${publicId}/portfolio`,
+      icon: Globe,
+      exact: false,
+    },
+    {
+      id: "handover",
+      label: "Handover",
+      href: `/projects/${publicId}/handover`,
+      icon: ClipboardCheck,
+      exact: false,
     },
   ] as const;
 }

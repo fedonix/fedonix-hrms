@@ -4,9 +4,13 @@ export type NavIconKey =
   | "dashboard"
   | "projects"
   | "clients"
+  | "employees"
   | "vault"
   | "project-finance"
   | "company-finance"
+  | "company-expenses"
+  | "company-income"
+  | "cash-register"
   | "salaries"
   | "portfolio"
   | "handovers"
@@ -20,6 +24,7 @@ export interface NavItem {
   href: string;
   icon: NavIconKey;
   group: "Overview" | "Operations" | "Finance" | "Governance";
+  exact?: boolean;
   phaseLabel?: string;
   superAdminOnly?: boolean;
   adminBadge?: string;
@@ -32,6 +37,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/",
     icon: "dashboard",
     group: "Overview",
+    exact: true,
   },
   {
     id: "projects",
@@ -48,12 +54,18 @@ export const NAV_ITEMS: NavItem[] = [
     group: "Operations",
   },
   {
+    id: "employees",
+    label: "Employees",
+    href: "/employees",
+    icon: "employees",
+    group: "Operations",
+  },
+  {
     id: "vault",
     label: "Credential Vault",
-    href: "/vault",
+    href: "/credentials",
     icon: "vault",
     group: "Operations",
-    phaseLabel: "Phase 3",
   },
   {
     id: "portfolio",
@@ -61,15 +73,21 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/portfolio",
     icon: "portfolio",
     group: "Operations",
-    phaseLabel: "Phase 6",
   },
   {
     id: "handovers",
-    label: "Handover Documents",
+    label: "Handovers",
     href: "/handovers",
     icon: "handovers",
     group: "Operations",
-    phaseLabel: "Phase 7",
+  },
+  {
+    id: "company-finance",
+    label: "Company Finance",
+    href: "/finance",
+    icon: "company-finance",
+    group: "Finance",
+    exact: true,
   },
   {
     id: "project-finance",
@@ -77,31 +95,41 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/finance/projects",
     icon: "project-finance",
     group: "Finance",
-    phaseLabel: "Phase 4",
   },
   {
-    id: "company-finance",
-    label: "Company Finance",
-    href: "/finance/company",
-    icon: "company-finance",
+    id: "company-expenses",
+    label: "Company Expenses",
+    href: "/finance/company-expenses",
+    icon: "company-expenses",
     group: "Finance",
-    phaseLabel: "Phase 5",
+  },
+  {
+    id: "company-income",
+    label: "Other Income",
+    href: "/finance/income",
+    icon: "company-income",
+    group: "Finance",
+  },
+  {
+    id: "cash-register",
+    label: "Cash Register",
+    href: "/finance/cash-register",
+    icon: "cash-register",
+    group: "Finance",
   },
   {
     id: "salaries",
     label: "Salaries",
-    href: "/salaries",
+    href: "/finance/salaries",
     icon: "salaries",
     group: "Finance",
-    phaseLabel: "Phase 5",
   },
   {
     id: "reports",
     label: "Reports",
-    href: "/reports",
+    href: "/finance/reports",
     icon: "reports",
     group: "Finance",
-    phaseLabel: "Phase 5",
   },
   {
     id: "audit",

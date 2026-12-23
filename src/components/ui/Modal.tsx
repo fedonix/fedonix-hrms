@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
 type ModalSize = "sm" | "md" | "lg" | "xl";
@@ -27,6 +27,8 @@ export function Modal({
   size?: ModalSize;
   children: ReactNode;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
     function handleKeyDown(e: KeyboardEvent) {
@@ -35,6 +37,7 @@ export function Modal({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", handleKeyDown);
+    panelRef.current?.focus();
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
@@ -55,7 +58,9 @@ export function Modal({
         onClick={onClose}
       />
       <div
-        className={`relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-border-subtle bg-bg-surface shadow-2xl sm:rounded-xl ${SIZE_CLASSES[size]}`}
+        ref={panelRef}
+        tabIndex={-1}
+        className={`relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-border-subtle bg-bg-surface shadow-2xl focus:outline-none sm:rounded-xl ${SIZE_CLASSES[size]}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border-subtle px-5 py-4">
           <div className="min-w-0">
@@ -78,7 +83,7 @@ export function Modal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex-1 overflow-y-auto px-5 py-4 pb-6 sm:pb-4">{children}</div>
       </div>
     </div>
   );

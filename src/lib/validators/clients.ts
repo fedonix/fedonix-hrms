@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CLIENT_STATUSES, CLIENT_TYPES } from "@/db/schema";
+import { CLIENT_STATUSES, CLIENT_TYPES } from "@/lib/constants/enums";
 
 export const SUGGESTED_BUSINESS_TYPES = [
   "E-commerce / Retail",

@@ -3,6 +3,7 @@ import { ulid } from "ulid";
 import { getDb } from "@/db";
 import { clients, projectAssignments, projects, users } from "@/db/schema";
 import { getCurrentBusinessDate } from "@/lib/dates";
+import { parseInrToPaise } from "@/lib/money";
 import {
   canArchiveProjectStatus,
   createProjectSchema,
@@ -13,7 +14,11 @@ import {
   updateProjectStatusSchema,
   updateProjectTeamSchema,
 } from "@/lib/validators/projects";
-import { AUDIT_ACTIONS, writeAuditLog } from "@/server/audit";
+import {
+  AUDIT_ACTIONS,
+  buildSafeFinanceAuditMetadata,
+  writeAuditLog,
+} from "@/server/audit";
 import type { RequestContext } from "@/server/auth/request-context";
 import {
   allocateNextProjectCode,
@@ -156,6 +161,10 @@ export async function createProjectService(
     }
   }
 
+  const contractAmountPaise = data.contractAmountInr
+    ? parseInrToPaise(data.contractAmountInr, { allowZero: true })
+    : 0;
+
   const created = await runWithSequenceRetry(async () => {
     const publicId = ulid();
     return db.transaction(async (tx) => {
@@ -170,6 +179,7 @@ export async function createProjectService(
         description: data.description,
         websiteUrl: data.websiteUrl,
         status: data.status,
+        contractAmountPaise,
         startDate: data.startDate,
         expectedDeliveryDate: data.expectedDeliveryDate,
         actualCompletionDate: effectiveCompletionDate,
@@ -216,6 +226,7 @@ export async function createProjectService(
             clientCode: client.clientCode,
             status: data.status,
             projectType: data.projectType,
+            contractAmountPaise,
             actualCompletionDate: effectiveCompletionDate,
             assignedUsernames: resolvedAssignees.map((a) => a.username),
           },
@@ -345,6 +356,13 @@ export async function updateProjectService(
     };
   }
 
+  const nextContractAmountPaise =
+    data.contractAmountInr === undefined
+      ? Number(existing.contractAmountPaise)
+      : data.contractAmountInr === null
+        ? 0
+        : parseInrToPaise(data.contractAmountInr, { allowZero: true });
+
   const changedFields: string[] = [];
   if (existing.name !== data.name) changedFields.push("name");
   if (existing.clientId !== targetClientId) changedFields.push("client");
@@ -352,6 +370,9 @@ export async function updateProjectService(
   if (existing.description !== data.description) changedFields.push("description");
   if (existing.websiteUrl !== data.websiteUrl) changedFields.push("websiteUrl");
   if (existing.status !== data.status) changedFields.push("status");
+  if (Number(existing.contractAmountPaise) !== nextContractAmountPaise) {
+    changedFields.push("contractAmountPaise");
+  }
   if (existing.startDate !== data.startDate) changedFields.push("startDate");
   if (existing.expectedDeliveryDate !== data.expectedDeliveryDate) {
     changedFields.push("expectedDeliveryDate");
@@ -386,6 +407,7 @@ export async function updateProjectService(
         description: data.description,
         websiteUrl: data.websiteUrl,
         status: data.status,
+        contractAmountPaise: nextContractAmountPaise,
         startDate: data.startDate,
         expectedDeliveryDate: data.expectedDeliveryDate,
         actualCompletionDate: effectiveCompletionDate,
@@ -422,6 +444,30 @@ export async function updateProjectService(
       },
       tx,
     );
+
+    if (Number(existing.contractAmountPaise) !== nextContractAmountPaise) {
+      await writeAuditLog(
+        {
+          actorUserId: actor.id,
+          actorUsername: actor.username,
+          actorRole: actor.role,
+          action: AUDIT_ACTIONS.PROJECT_CONTRACT_UPDATED,
+          entityType: "PROJECT",
+          entityId: existing.publicId,
+          projectPublicId: existing.publicId,
+          metadata: buildSafeFinanceAuditMetadata({
+            projectCode: existing.projectCode,
+            previousContractAmountPaise: Number(existing.contractAmountPaise),
+            newContractAmountPaise: nextContractAmountPaise,
+            deltaPaise:
+              nextContractAmountPaise - Number(existing.contractAmountPaise),
+          }),
+          ipAddress: ctx.ipAddress,
+          userAgent: ctx.userAgent,
+        },
+        tx,
+      );
+    }
   });
 
   return {

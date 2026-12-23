@@ -15,6 +15,41 @@
       "when": 1797942120508,
       "tag": "0001_phase2_clients_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797944498272,
+      "tag": "0002_phase3_credential_vault",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1798004736850,
+      "tag": "0003_phase4_project_finance",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1798007426396,
+      "tag": "0004_phase5_company_finance_salaries",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1798015691838,
+      "tag": "0005_phase6_receipt_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1798019987427,
+      "tag": "0006_phase7_portfolio_handovers",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { PROJECT_STATUSES, type ProjectStatus } from "@/db/schema";
+import { PROJECT_STATUSES, type ProjectStatus } from "@/lib/constants/enums";
 import { isValidCalendarDate } from "@/lib/dates";
+import { tryParseInrToPaise } from "@/lib/money";
 import { emptyToNull } from "@/lib/validators/clients";
 
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
@@ -193,6 +194,25 @@ function validateProjectDates(
   }
 }
 
+const optionalContractAmountInr = z
+  .preprocess(
+    (val) => (val === undefined ? undefined : emptyToNull(val)),
+    z
+      .string()
+      .trim()
+      .superRefine((val, ctx) => {
+        const parsed = tryParseInrToPaise(val, { allowZero: true });
+        if (!parsed.ok) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: parsed.error,
+          });
+        }
+      })
+      .nullable(),
+  )
+  .optional();
+
 const projectBaseFieldsSchema = z.object({
   name: z
     .string()
@@ -204,6 +224,7 @@ const projectBaseFieldsSchema = z.object({
   description: optionalProjectText(10000, "Description"),
   websiteUrl: optionalWebsiteUrl,
   status: z.enum(PROJECT_STATUSES).default("INQUIRY"),
+  contractAmountInr: optionalContractAmountInr,
   startDate: optionalCalendarDate("Start date"),
   expectedDeliveryDate: optionalCalendarDate("Expected delivery date"),
   actualCompletionDate: optionalCalendarDate("Actual completion date"),

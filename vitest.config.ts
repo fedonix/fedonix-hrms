@@ -7,6 +7,7 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     clearMocks: true,
     restoreMocks: true,
+    fileParallelism: process.env.RUN_TIDB_INTEGRATION_TESTS !== "true",
   },
   resolve: {
     alias: {

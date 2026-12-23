@@ -1,33 +1,48 @@
 # FEDONIX – Business Solutions: Project Status
 
-**Current Phase:** Phase 2 — Client Management, Project Management & Project Details Complete  
-**Status:** Verified Against Live TiDB Cloud & Ready for Phase 3 Planning/Approval
+**Current Phase:** Phase 7 — Website Portfolio, WhatsApp Portfolio Generator, Brand Polishing & Handovers Implemented & Verified  
+**Status:** Verified Against Live TiDB Cloud (`fedonix_hrms`) — Phases 1–7 Complete (Not Yet Deployed to Production)
 
 ---
 
-## Phase 2 Verification Summary
+## Phase 6 Verification Summary
 
 | Deliverable | Status | Verified Result |
 | :--- | :---: | :--- |
-| TiDB Additive Schema & Migration (`0001_phase2_clients_projects.sql`) | **Verified Live** | Applied cleanly to TiDB Cloud (`fedonix_hrms`) with idempotency confirmed; `code_sequences`, `clients`, `projects`, `project_assignments`, and nullable `audit_logs.project_public_id` verified alongside all 13 foreign keys; all 6 Phase 1 accounts & settings preserved untouched |
-| Concurrency-Safe Code Generation (`CL-0001`, `FDX-YYYY-NNN`) | **Verified Live** | Safe initialization + `SELECT ... FOR UPDATE` inside `db.transaction()` with bounded retries for transient conflicts; verified with simultaneous first-time client/project creation and rollback tests on live TiDB |
-| Module A — Client Management (`/clients`, `/clients/[publicId]`) | **Complete** | Business & Individual client support (`displayName` only mandatory), server-side search/filters/pagination, full profile with WhatsApp links & associated projects, non-destructive archive/restore with project preservation |
-| Module B — Project Management (`/projects`) | **Complete** | 7 lifecycle statuses, flexible free-text project types, calendar date validation, IST completion-date automation, many-to-many team assignments (preserving historical deactivated users), archive guard (`COMPLETED`/`CANCELLED` only) & read-only archived lock |
-| Module C — Project Details Workspace (`/projects/[publicId]`) | **Complete** | Extensible workspace layout ready for Phases 3/4/7 + 6 active sections (Overview, Client Info, Timeline, Assigned Team, `INTERNAL ONLY` Notes, IST Activity History) |
-| Live Dashboard Integration (`/`) | **Complete** | Real TiDB-computed Operations Overview (Active Clients, Active Projects, Due Soon 7d, Overdue Active, Completed) alongside preserved Phase 1 foundation cards |
-| Authorization & Append-Only Audit Logging | **Verified** | Both `SUPER_ADMIN` and `MEMBER` operational access enforced server-side (`requireMemberAccess()`); `SUPER_ADMIN`-only governance preserved; all 11 Phase 2 audit actions committed atomically with `project_public_id` and zero leaked internal notes |
-| Automated Checks & Production Build | **Verified** | `pnpm typecheck` (0 errors), `pnpm lint` (0 errors, 0 warnings), `pnpm test` (34/34 default; 38/38 with live TiDB integration suite), `pnpm build` (21 routes + Proxy) |
+| TiDB Additive Schema & Migration (`0005_phase6_receipt_attachments.sql`) | **Verified Live** | Applied cleanly to TiDB Cloud (`fedonix_hrms`) with idempotency confirmed; added `financial_attachments` table (**24 total tables**, **6 applied migrations**) while preserving all Phase 1–5 tables, legacy receipt columns, and existing live company opening balance entries (`LDG-000001`–`LDG-000003`) untouched |
+| Signed Direct Browser Uploads & Cloudinary Integration | **Verified** | Server-signed Cloudinary uploads (`image/upload` for JPG/JPEG/PNG/WEBP, `raw/upload` for PDF) with server-generated ULID `public_id`, configurable `RECEIPT_MAX_FILE_SIZE_MB` (default `10 MB`), 15-min HMAC-SHA256 `uploadGrantToken` binding actor + transaction + asset, and per-user rate limiting (`40 / 15 min`) |
+| Safe Two-Phase Deletion, Reconciliation & Preservation Rules | **Verified Live** | Row-locked `ACTIVE -> DELETING -> DELETED / DELETE_FAILED` state machine with signed Cloudinary `destroy` (`invalidate=true`), UI **Retry Cleanup** reconciliation on storage failures, fail-closed transactional audit logging (`RECEIPT_ATTACHMENT_UPLOADED`, `RECEIPT_ATTACHMENT_DELETED`, `RECEIPT_ATTACHMENT_DELETE_FAILED`), archived-project read-only enforcement, and zero auto-deletion on void/archive |
+| Multi-Attachment UI Across All 5 Financial Modules | **Complete** | Integrated drag-and-drop receipt picker on creation forms and shared `ReceiptAttachmentsModal` (live progress bar, inline image & PDF preview via authenticated `/api/attachments/[publicId]/file` proxy, open/download, confirmation dialog with reason, retry states, batched `Receipts (N)` counters) across Project Payments, Project Expenses, Company Expenses, Other Income, and Salary Payments |
+| Automated Checks, Production Build, Bundle Scan & QA | **Verified** | `pnpm typecheck` (0 errors), `pnpm lint` (0 errors, 0 warnings), `pnpm test` (102/102 default; **114/114** across 26/26 files with live TiDB integration Phases 1–6), `pnpm build` (39 routes + Proxy), static bundle scan (45 chunks, **0 live secret/Cloudinary config leaks**), live HTTP `401`/`403` probes, unauth redirects & responsive visual QA (`375px` / `768px` / `1440px`) |
 
 ---
 
-## Remaining Optional Follow-Ups (Non-Blocking for Phase 3)
+## Completed Phases Overview
 
-1. **Brand Asset Polish** *(carryover from Phase 1)*: Supply compact F-symbol favicon at `src/app/icon.png` (resolves browser `/favicon.ico` 404) and dark-ink light-background logo at `src/assets/brand/fedonix-logo-light.png` before Phase 7 PDFs.
-2. **Manual Authenticated Walkthrough:** Sign in as `SUPER_ADMIN` and a `MEMBER` account to review `/`, `/clients`, `/projects`, and `/projects/[publicId]` interactively at 375px / 768px / 1440px.
-3. **Cloudinary Keys** *(required in Phases 4/6)*: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+- **Phase 1:** Single Next.js 16 App Router foundation, TiDB Cloud pooled TLS connection, 6-account Argon2id + opaque HMAC session auth, RBAC guards, audit trail, and responsive dark theme.
+- **Phase 2:** Client Directory & Project Management (`clients`, `projects`, `project_assignments`, `code_sequences`, lifecycle automation, archival read-only lock, workspace shell).
+- **Phase 3:** AES-256-GCM Envelope-Encrypted Credential Vault (`credentials`, `credential_fields`, KEK/DEK rotation CLIs, fail-closed reveal/copy endpoints, 30s ephemeral UI). *(Awaiting operator production `CREDENTIAL_MASTER_KEY_V1` provisioning & recovery drill before live secret onboarding.)*
+- **Phase 4:** Project Finance Ledger & Metrics (`projects.contract_amount_paise`, `project_payments`, `project_expenses`, `/projects/[publicId]/finance`, `/finance/projects`).
+- **Phase 5:** Company Finance, Authoritative Cash Register, Cash/Bank Accounts, Client Refunds, Decoupled Employees, Effective-Dated Salary Revisions, Monthly Payroll & Separated Financial Reports.
+- **Phase 6:** Receipt & Attachment Management (`financial_attachments`, signed direct Cloudinary uploads for PDF/JPG/JPEG/PNG/WEBP up to 10 MB, authenticated preview/download proxy, two-phase deletion reconciliation, integrated across all 5 financial transaction workflows).
 
 ---
 
-## Next Phase (Awaiting Explicit Approval)
+## Required Operator Actions
 
-**Phase 3:** Dynamic Credential Vault (`credential_groups`, `credential_fields`, AES-256-GCM encryption with versioned keys & AAD binding, masked reads, audited reveal endpoint, and Project Workspace `/vault` tab).
+1. **Authenticated Phase 6 Live Cloudinary Walkthrough:** Sign in and upload a real image (JPG/PNG/WEBP) and PDF receipt on a real transaction to confirm end-to-end live Cloudinary acceptance, inline preview, download, deletion, and `/audit` trail rendering across `375px`, `768px`, and `1440px`. (If your Cloudinary cloud requires SHA-1 signatures, set `CLOUDINARY_SIGNATURE_ALGORITHM=sha1`.)
+2. **Production Migration Rollout:** Run `pnpm db:migrate` against production TiDB after taking a logical backup when deploying Phases 5–6.
+3. **Carryover Pre-Production Items (from Phases 1 & 3):** Provision production `CREDENTIAL_MASTER_KEY_V1` with offline escrow + recovery drill; supply `src/app/icon.png` and `src/assets/brand/fedonix-logo-light.png`.
+
+---
+
+## Next Phase — Phase 7 Complete (Not Deployed)
+
+**Phase 7:** Website Portfolio, WhatsApp Portfolio Generator, Brand Polishing & Handovers — **Implemented & Verified (Stages 0–8 Complete)**.
+
+- Automated verification passed: `pnpm typecheck` (0 errors), `pnpm lint` (0 errors), `pnpm test` (141/141 unit; **158/158** across 38/38 files with live TiDB integration), `pnpm build`, static bundle scan (57 chunks, 0 live secrets / Phase 7 server symbols), and `phase7-preflight.ts verify` (`ok: true`, 30 tables, 7 migrations, 6 users, `LDG-000001`–`LDG-000003` intact).
+- Reports:
+  - `PHASE_7_COMPLETION_REPORT.md`
+  - `PHASE_7_SECURITY_REPORT.md`
+  - `PRODUCTION_READINESS_CHECKLIST.md`
+- **Production deployment:** **HOLD** pending operator environment configuration (`PUBLIC_SITE_URL`, `CREDENTIAL_MASTER_KEY_V1` escrow/recovery drill, Vercel plan check) and manual browser/Cloudinary/WhatsApp QA.

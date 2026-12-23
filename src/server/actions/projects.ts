@@ -41,6 +41,7 @@ export async function createProjectAction(
     const res = await createProjectService(actor, input, ctx);
     if (res.ok && res.data) {
       revalidatePath("/projects");
+      revalidatePath("/finance/projects");
       revalidatePath("/clients");
       revalidatePath(`/clients/${res.data.clientPublicId}`);
       revalidatePath("/");
@@ -69,6 +70,8 @@ export async function updateProjectAction(
     if (res.ok && res.data) {
       revalidatePath("/projects");
       revalidatePath(`/projects/${res.data.publicId}`);
+      revalidatePath(`/projects/${res.data.publicId}/finance`);
+      revalidatePath("/finance/projects");
       revalidatePath("/clients");
       revalidatePath(`/clients/${res.data.previousClientPublicId}`);
       if (res.data.newClientPublicId !== res.data.previousClientPublicId) {
@@ -100,6 +103,8 @@ export async function updateProjectStatusAction(
     if (res.ok && res.data) {
       revalidatePath("/projects");
       revalidatePath(`/projects/${res.data.publicId}`);
+      revalidatePath(`/projects/${res.data.publicId}/finance`);
+      revalidatePath("/finance/projects");
       revalidatePath(`/clients/${res.data.clientPublicId}`);
       revalidatePath("/");
       revalidatePath("/audit");
@@ -162,6 +167,8 @@ export async function archiveProjectAction(
     if (res.ok && res.data) {
       revalidatePath("/projects");
       revalidatePath(`/projects/${res.data.publicId}`);
+      revalidatePath(`/projects/${res.data.publicId}/finance`);
+      revalidatePath("/finance/projects");
       revalidatePath("/clients");
       revalidatePath(`/clients/${res.data.clientPublicId}`);
       revalidatePath("/");
@@ -189,6 +196,8 @@ export async function restoreProjectAction(
     if (res.ok && res.data) {
       revalidatePath("/projects");
       revalidatePath(`/projects/${res.data.publicId}`);
+      revalidatePath(`/projects/${res.data.publicId}/finance`);
+      revalidatePath("/finance/projects");
       revalidatePath("/clients");
       revalidatePath(`/clients/${res.data.clientPublicId}`);
       revalidatePath("/");

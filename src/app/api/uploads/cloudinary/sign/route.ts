@@ -9,6 +9,10 @@ import {
   cloudinarySignRequestSchema,
   createCloudinaryUploadSignature,
 } from "@/server/cloudinary";
+import {
+  assertUploadSignRateLimit,
+  AttachmentServiceError,
+} from "@/server/services/attachments";
 
 export const runtime = "nodejs";
 
@@ -57,6 +61,18 @@ export async function POST(request: Request) {
     );
   }
 
+  const ctx = getRequestContextFromRequest(request);
+  try {
+    await assertUploadSignRateLimit(user, ctx);
+  } catch (error) {
+    if (error instanceof AttachmentServiceError) {
+      return NextResponse.json(
+        { ok: false, code: error.code, error: error.message },
+        { status: error.status, headers: NO_STORE_HEADERS },
+      );
+    }
+  }
+
   const signed = createCloudinaryUploadSignature(parsed.data.purpose);
   if (!signed) {
     return NextResponse.json(
@@ -70,7 +86,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const ctx = getRequestContextFromRequest(request);
   try {
     await writeAuditLog({
       actorUserId: user.id,

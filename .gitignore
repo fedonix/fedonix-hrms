@@ -45,3 +45,6 @@ Thumbs.db
 
 # Vercel
 .vercel
+
+# Local logical backups (contain sensitive data - never commit)
+/backups/

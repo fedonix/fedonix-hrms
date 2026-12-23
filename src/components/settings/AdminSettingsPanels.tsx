@@ -1,19 +1,17 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Landmark, UserPlus, Users } from "lucide-react";
+import { ArrowRight, Landmark, UserPlus, Users } from "lucide-react";
 import type { UserRole } from "@/db/schema";
+import { formatPaiseToInr } from "@/lib/money";
 import {
   createUserAccountAction,
   toggleUserActiveAction,
-  updateOpeningBalanceAction,
   updateUserRoleAction,
 } from "@/server/actions/admin";
-import type {
-  ManagedUserDto,
-  OpeningBalanceSetting,
-} from "@/server/queries/foundation";
+import type { ManagedUserDto } from "@/server/queries/foundation";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -28,11 +26,13 @@ import { FormField, Input } from "@/components/ui/Input";
 export function AdminSettingsPanels({
   currentUserPublicId,
   initialUsers,
-  initialOpeningBalance,
+  consolidatedOpeningBalancePaise,
+  hasOpeningBalanceConfigured,
 }: {
   currentUserPublicId: string;
   initialUsers: ManagedUserDto[];
-  initialOpeningBalance: OpeningBalanceSetting;
+  consolidatedOpeningBalancePaise: number;
+  hasOpeningBalanceConfigured: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -43,21 +43,6 @@ export function AdminSettingsPanels({
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>("MEMBER");
   const [userFeedback, setUserFeedback] = useState<{
-    type: "ok" | "error";
-    text: string;
-  } | null>(null);
-
-  // Opening balance state
-  const [amountInr, setAmountInr] = useState(
-    (initialOpeningBalance.amountPaise / 100).toFixed(2),
-  );
-  const [effectiveDate, setEffectiveDate] = useState(
-    initialOpeningBalance.effectiveDate,
-  );
-  const [description, setDescription] = useState(
-    initialOpeningBalance.description,
-  );
-  const [balanceFeedback, setBalanceFeedback] = useState<{
     type: "ok" | "error";
     text: string;
   } | null>(null);
@@ -114,25 +99,6 @@ export function AdminSettingsPanels({
         text: res.ok
           ? (res.message ?? "Role updated.")
           : (res.error ?? "Could not update role."),
-      });
-      if (res.ok) router.refresh();
-    });
-  }
-
-  function handleUpdateOpeningBalance(e: FormEvent) {
-    e.preventDefault();
-    setBalanceFeedback(null);
-    startTransition(async () => {
-      const res = await updateOpeningBalanceAction({
-        amountInr,
-        effectiveDate,
-        description,
-      });
-      setBalanceFeedback({
-        type: res.ok ? "ok" : "error",
-        text: res.ok
-          ? (res.message ?? "Opening balance saved.")
-          : (res.error ?? "Failed to save opening balance."),
       });
       if (res.ok) router.refresh();
     });
@@ -292,76 +258,37 @@ export function AdminSettingsPanels({
         </CardContent>
       </Card>
 
-      {/* Opening Company Cash Balance Preparation */}
+      {/* Immutable Ledger-Backed Opening Balance Info (Phase 5) */}
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
             <Landmark className="h-4 w-4 text-brand-accent" />
-            <CardTitle>Company Opening Cash Balance</CardTitle>
+            <CardTitle>Company Opening Cash Balance (Ledger-Backed)</CardTitle>
           </div>
           <CardDescription>
-            Baseline cash-on-hand before tracking operational transactions.
-            Strictly excluded from revenue and project income calculations.
+            Opening balances are now managed immutably per Cash/Bank account in
+            the Company Cash Register with full adjustment and audit history.
+            All six active accounts have equal operational access.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <form onSubmit={handleUpdateOpeningBalance} className="space-y-4">
-            {balanceFeedback && (
-              <div
-                role="status"
-                className={`rounded-lg border px-3.5 py-2.5 text-xs ${
-                  balanceFeedback.type === "ok"
-                    ? "border-status-positive/35 bg-status-positive-bg text-status-positive"
-                    : "border-status-danger/35 bg-status-danger-bg text-status-danger"
-                }`}
-              >
-                {balanceFeedback.text}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <FormField
-                label="Opening Balance (INR)"
-                htmlFor="opening-amount"
-                hint="Stored internally as exact integer paise."
-                required
-              >
-                <Input
-                  id="opening-amount"
-                  value={amountInr}
-                  onChange={(e) => setAmountInr(e.target.value)}
-                  placeholder="0.00"
-                  required
-                />
-              </FormField>
-              <FormField
-                label="Effective Date"
-                htmlFor="opening-date"
-                required
-              >
-                <Input
-                  id="opening-date"
-                  type="date"
-                  value={effectiveDate}
-                  onChange={(e) => setEffectiveDate(e.target.value)}
-                  required
-                />
-              </FormField>
-            </div>
-
-            <FormField label="Description" htmlFor="opening-description" required>
-              <Input
-                id="opening-description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                required
-              />
-            </FormField>
-
-            <Button type="submit" loading={isPending}>
-              Save Opening Balance Baseline
-            </Button>
-          </form>
+        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs uppercase tracking-wider text-text-muted">
+              Consolidated Opening Balance
+            </p>
+            <p className="mt-1 font-mono text-xl font-bold text-text-primary tabular-nums">
+              {hasOpeningBalanceConfigured
+                ? formatPaiseToInr(consolidatedOpeningBalancePaise)
+                : "Not Yet Configured"}
+            </p>
+          </div>
+          <Link
+            href="/finance/cash-register"
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand-primary px-4 text-xs font-medium text-white shadow-[var(--shadow-brand-glow)] transition-colors hover:bg-brand-hover"
+          >
+            Manage in Cash Register
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </CardContent>
       </Card>
     </div>

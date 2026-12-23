@@ -42,6 +42,12 @@ const serverEnvSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v && v.trim().length > 0 ? v.trim() : "fedonix")),
+  CLOUDINARY_SIGNATURE_ALGORITHM: z
+    .enum(["sha1", "sha256"])
+    .optional()
+    .default("sha256"),
+  RECEIPT_MAX_FILE_SIZE_MB: intFromEnv(10, 1, 25),
+  PUBLIC_SITE_URL: z.string().optional().default(""),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -90,6 +96,8 @@ export interface CloudinaryConfig {
   apiKey: string;
   apiSecret: string;
   folderPrefix: string;
+  signatureAlgorithm?: "sha1" | "sha256";
+  maxReceiptFileSizeBytes?: number;
 }
 
 export function getCloudinaryConfig(): CloudinaryConfig | null {
@@ -106,5 +114,64 @@ export function getCloudinaryConfig(): CloudinaryConfig | null {
     apiKey: env.CLOUDINARY_API_KEY,
     apiSecret: env.CLOUDINARY_API_SECRET,
     folderPrefix: env.CLOUDINARY_UPLOAD_FOLDER_PREFIX,
+    signatureAlgorithm: env.CLOUDINARY_SIGNATURE_ALGORITHM,
+    maxReceiptFileSizeBytes: env.RECEIPT_MAX_FILE_SIZE_MB * 1024 * 1024,
   };
+}
+
+export function getReceiptMaxFileSizeBytes(): number {
+  const env = getServerEnv();
+  return env.RECEIPT_MAX_FILE_SIZE_MB * 1024 * 1024;
+}
+
+/**
+ * Evaluates a PUBLIC_SITE_URL candidate. Pure (unit-testable).
+ * Production requires a valid https origin; non-production permits http for
+ * localhost development and falls back to APP_URL. The request origin is NEVER
+ * consulted, so untrusted Host / X-Forwarded-* headers cannot influence links.
+ */
+export function resolvePublicSiteUrl(input: {
+  nodeEnv: "development" | "test" | "production";
+  publicSiteUrl: string;
+  appUrl: string;
+}): string {
+  const raw = input.publicSiteUrl.trim();
+  const isProd = input.nodeEnv === "production";
+  const candidate = raw.length > 0 ? raw : isProd ? "" : input.appUrl;
+
+  if (candidate.length === 0) {
+    throw new Error(
+      "PUBLIC_SITE_URL is required in production (valid https origin).",
+    );
+  }
+
+  let url: URL;
+  try {
+    url = new URL(candidate);
+  } catch {
+    throw new Error("PUBLIC_SITE_URL is not a valid URL.");
+  }
+
+  if (isProd && url.protocol !== "https:") {
+    throw new Error("PUBLIC_SITE_URL must use https:// in production.");
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new Error("PUBLIC_SITE_URL must use http(s).");
+  }
+  if (url.username || url.password) {
+    throw new Error("PUBLIC_SITE_URL must not contain credentials.");
+  }
+  if (isProd && (url.search || url.hash || (url.pathname !== "/" && url.pathname !== ""))) {
+    throw new Error("PUBLIC_SITE_URL must be a bare origin in production.");
+  }
+  return url.origin;
+}
+
+export function getPublicSiteUrl(): string {
+  const env = getServerEnv();
+  return resolvePublicSiteUrl({
+    nodeEnv: env.NODE_ENV,
+    publicSiteUrl: env.PUBLIC_SITE_URL,
+    appUrl: env.APP_URL,
+  });
 }

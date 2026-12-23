@@ -97,3 +97,116 @@ export function formatCalendarDate(dateStr: string | null | undefined): string {
     year: "numeric",
   }).format(utcDate);
 }
+
+const SALARY_PERIOD_REGEX = /^(\d{4})-(\d{2})$/;
+
+/**
+ * Strictly validates a YYYY-MM payroll/reporting period string (years 1900-2100, months 01-12).
+ */
+export function isValidSalaryPeriod(periodKey: string): boolean {
+  const match = SALARY_PERIOD_REGEX.exec(periodKey);
+  if (!match) return false;
+  const year = Number.parseInt(match[1]!, 10);
+  const month = Number.parseInt(match[2]!, 10);
+  return year >= 1900 && year <= 2100 && month >= 1 && month <= 12;
+}
+
+/**
+ * Returns the current business month (YYYY-MM) in Asia/Kolkata time.
+ */
+export function getCurrentBusinessMonth(now: Date = new Date()): string {
+  return getCurrentBusinessDate(now).slice(0, 7);
+}
+
+/**
+ * Parses a validated YYYY-MM string into numeric { year, month }.
+ */
+export function parseSalaryPeriod(periodKey: string): {
+  year: number;
+  month: number;
+} {
+  if (!isValidSalaryPeriod(periodKey)) {
+    throw new Error(`Invalid salary period "${periodKey}". Expected YYYY-MM.`);
+  }
+  const [y, m] = periodKey.split("-");
+  return {
+    year: Number.parseInt(y!, 10),
+    month: Number.parseInt(m!, 10),
+  };
+}
+
+/**
+ * Formats (year, month) into canonical YYYY-MM.
+ */
+export function formatPeriodKey(year: number, month: number): string {
+  const key = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
+  if (!isValidSalaryPeriod(key)) {
+    throw new Error(`Invalid period components: ${year}-${month}`);
+  }
+  return key;
+}
+
+/**
+ * Adds a signed integer number of months to a valid YYYY-MM period key.
+ */
+export function addMonthsToPeriod(
+  periodKey: string,
+  deltaMonths: number,
+): string {
+  const { year, month } = parseSalaryPeriod(periodKey);
+  const dt = new Date(Date.UTC(year, month - 1 + deltaMonths, 1));
+  return formatPeriodKey(dt.getUTCFullYear(), dt.getUTCMonth() + 1);
+}
+
+/**
+ * Returns inclusive { startDate, endDate } (YYYY-MM-DD) for a YYYY-MM period.
+ */
+export function getMonthDateRange(periodKey: string): {
+  startDate: string;
+  endDate: string;
+} {
+  const { year, month } = parseSalaryPeriod(periodKey);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const ym = formatPeriodKey(year, month);
+  return {
+    startDate: `${ym}-01`,
+    endDate: `${ym}-${String(lastDay).padStart(2, "0")}`,
+  };
+}
+
+/**
+ * Approved Decision 5 — Salary revision effective payroll month rule:
+ * - Salary revisions take effect from the 1st of a month.
+ * - Mid-month revision dates (day > 01) apply starting the following month (no pro-rata).
+ * - Initial joining salary (isInitialJoiningRevision = true) applies starting in the joining month.
+ */
+export function getEffectivePayrollPeriodForRevision(
+  effectiveFromDate: string,
+  isInitialJoiningRevision = false,
+): string {
+  if (!isValidCalendarDate(effectiveFromDate)) {
+    throw new Error(`Invalid calendar date "${effectiveFromDate}".`);
+  }
+  const periodKey = effectiveFromDate.slice(0, 7);
+  const day = Number.parseInt(effectiveFromDate.slice(8, 10), 10);
+  if (day === 1 || isInitialJoiningRevision) {
+    return periodKey;
+  }
+  return addMonthsToPeriod(periodKey, 1);
+}
+
+/**
+ * Formats a YYYY-MM period string for human display (e.g. "2026-12" -> "Dec 2026").
+ */
+export function formatSalaryPeriod(
+  periodKey: string | null | undefined,
+): string {
+  if (!periodKey || !isValidSalaryPeriod(periodKey)) return "—";
+  const { year, month } = parseSalaryPeriod(periodKey);
+  const utcDate = new Date(Date.UTC(year, month - 1, 1));
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "UTC",
+    month: "short",
+    year: "numeric",
+  }).format(utcDate);
+}

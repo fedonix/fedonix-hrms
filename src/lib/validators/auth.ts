@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { USER_ROLES } from "@/db/schema";
+import { USER_ROLES } from "@/lib/constants/enums";
+import { formatPaiseToInr, parseInrToPaise } from "@/lib/money";
+
+export { formatPaiseToInr, parseInrToPaise };
 
 export const USERNAME_REGEX = /^[a-z0-9][a-z0-9._-]{2,31}$/;
 
@@ -121,27 +124,3 @@ export const openingBalanceSchema = z.object({
     .min(3, "Description must be at least 3 characters.")
     .max(300, "Description must be at most 300 characters."),
 });
-
-export function parseInrToPaise(amountInr: string): number {
-  const trimmed = amountInr.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
-    throw new Error("Invalid INR amount format.");
-  }
-  const [wholePart = "0", decimalPart = ""] = trimmed.split(".");
-  const paddedDecimal = decimalPart.padEnd(2, "0");
-  const paise = Number.parseInt(wholePart, 10) * 100 + Number.parseInt(paddedDecimal, 10);
-  if (!Number.isSafeInteger(paise) || paise < 0) {
-    throw new Error("INR amount is out of supported range.");
-  }
-  return paise;
-}
-
-export function formatPaiseToInr(paise: number): string {
-  const rupees = paise / 100;
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(rupees);
-}

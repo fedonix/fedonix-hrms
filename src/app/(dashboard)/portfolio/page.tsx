@@ -1,17 +1,55 @@
-import { ModulePlaceholder } from "@/components/ui/ModulePlaceholder";
+import {
+  portfolioListFilterSchema,
+} from "@/lib/validators/portfolio";
+import { requirePageUser } from "@/server/auth/guards";
+import {
+  listDistinctPortfolioIndustries,
+  listPortfolioProjects,
+} from "@/server/queries/portfolio";
+import { PortfolioDirectoryClient } from "@/components/portfolio/PortfolioDirectoryClient";
 
-export default function PortfolioPage() {
+export const dynamic = "force-dynamic";
+
+function firstParam(val: string | string[] | undefined): string | undefined {
+  return Array.isArray(val) ? val[0] : val;
+}
+
+export default async function PortfolioPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  await requirePageUser();
+  const sp = await searchParams;
+
+  const parsed = portfolioListFilterSchema.safeParse({
+    q: firstParam(sp.q),
+    status: firstParam(sp.status),
+    featured: firstParam(sp.featured),
+    industry: firstParam(sp.industry),
+    page: firstParam(sp.page),
+    pageSize: firstParam(sp.pageSize),
+  });
+
+  const filters = parsed.success
+    ? parsed.data
+    : portfolioListFilterSchema.parse({});
+
+  const [data, industries] = await Promise.all([
+    listPortfolioProjects(filters),
+    listDistinctPortfolioIndustries(),
+  ]);
+
   return (
-    <ModulePlaceholder
-      title="Portfolio"
-      description="Catalog completed websites with free-text categories, Cloudinary previews, and WhatsApp showcase generator."
-      plannedPhase="Phase 6"
-      capabilities={[
-        "Preset and custom project types with free-text categories",
-        "Direct browser-to-Cloudinary image uploads using Phase 1 signing API",
-        "Combined search and multi-filter queries across tags and tech stack",
-        "One-click WhatsApp portfolio showcase generator",
-      ]}
+    <PortfolioDirectoryClient
+      data={data}
+      filters={{
+        q: filters.q,
+        status: filters.status,
+        featured: filters.featured,
+        industry: filters.industry,
+      }}
+      industries={industries}
     />
   );
 }
