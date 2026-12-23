@@ -37,3 +37,22 @@ export const CREDENTIAL_FIELD_TYPES = [
   "NUMBER",
 ] as const;
 export type CredentialFieldType = (typeof CREDENTIAL_FIELD_TYPES)[number];
+
+export const PAYMENT_TYPES = [
+  "ADVANCE",
+  "MILESTONE",
+  "PARTIAL",
+  "FINAL",
+  "OTHER",
+] as const;
+export type PaymentType = (typeof PAYMENT_TYPES)[number];
+
+export const PAYMENT_METHODS = [
+  "UPI",
+  "BANK_TRANSFER",
+  "CASH",
+  "CARD",
+  "CHEQUE",
+  "OTHER",
+] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];

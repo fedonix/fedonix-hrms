@@ -76,7 +76,6 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/finance/projects",
     icon: "project-finance",
     group: "Finance",
-    phaseLabel: "Phase 4",
   },
   {
     id: "company-finance",

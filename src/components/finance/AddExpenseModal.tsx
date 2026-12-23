@@ -1,0 +1,301 @@
+"use client";
+
+import { useState, useTransition, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/constants/enums";
+import { formatPaiseToInr, tryParseInrToPaise } from "@/lib/money";
+import {
+  PAYMENT_METHOD_LABELS,
+  SUGGESTED_PROJECT_EXPENSE_CATEGORIES,
+} from "@/lib/validators/finance";
+import { createProjectExpenseAction } from "@/server/actions/finance";
+import { Button } from "@/components/ui/Button";
+import { ComboboxInput } from "@/components/ui/ComboboxInput";
+import { FormField, Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
+import { Select } from "@/components/ui/Select";
+import { Textarea } from "@/components/ui/Textarea";
+
+export function AddExpenseModal({
+  open,
+  onClose,
+  projectPublicId,
+  projectCode,
+  businessDate,
+  categorySuggestions,
+  onSuccess,
+}: {
+  open: boolean;
+  onClose: () => void;
+  projectPublicId: string;
+  projectCode: string;
+  businessDate: string;
+  categorySuggestions: string[];
+  onSuccess: (message: string) => void;
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`Record Project Expense · ${projectCode}`}
+      description="Record a direct project cost (domain, hosting, plugin, subcontractor, etc.). Strictly separate from company-wide operating overhead."
+      size="lg"
+    >
+      {open && (
+        <AddExpenseFormBody
+          key={`${projectPublicId}-${businessDate}`}
+          onClose={onClose}
+          projectPublicId={projectPublicId}
+          businessDate={businessDate}
+          categorySuggestions={categorySuggestions}
+          onSuccess={onSuccess}
+        />
+      )}
+    </Modal>
+  );
+}
+
+function AddExpenseFormBody({
+  onClose,
+  projectPublicId,
+  businessDate,
+  categorySuggestions,
+  onSuccess,
+}: {
+  onClose: () => void;
+  projectPublicId: string;
+  businessDate: string;
+  categorySuggestions: string[];
+  onSuccess: (message: string) => void;
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+
+  const [category, setCategory] = useState("");
+  const [amountInr, setAmountInr] = useState("");
+  const [expenseDate, setExpenseDate] = useState(businessDate);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("UPI");
+  const [description, setDescription] = useState("");
+  const [vendorName, setVendorName] = useState("");
+  const [referenceNumber, setReferenceNumber] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const combinedCategories = [
+    ...SUGGESTED_PROJECT_EXPENSE_CATEGORIES,
+    ...categorySuggestions,
+  ];
+
+  const preview =
+    amountInr.trim().length > 0
+      ? tryParseInrToPaise(amountInr, { allowZero: false })
+      : null;
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setFieldErrors({});
+
+    startTransition(async () => {
+      const res = await createProjectExpenseAction({
+        projectPublicId,
+        category: category.trim(),
+        amountInr: amountInr.trim(),
+        expenseDate,
+        description: description.trim(),
+        vendorName,
+        paymentMethod,
+        referenceNumber,
+        notes,
+      });
+
+      if (!res.ok) {
+        setError(res.error ?? "Unable to record project expense.");
+        if (res.fieldErrors) setFieldErrors(res.fieldErrors);
+        return;
+      }
+
+      onClose();
+      onSuccess(res.message ?? "Project expense recorded.");
+      router.refresh();
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {error && (
+        <div
+          role="alert"
+          className="rounded-lg border border-status-danger/35 bg-status-danger-bg px-3.5 py-2.5 text-xs text-status-danger"
+        >
+          {error}
+        </div>
+      )}
+
+      <FormField
+        label="Expense Category"
+        htmlFor="expense-category"
+        required
+        hint="Pick a common project cost category or type any custom category."
+        error={fieldErrors.category}
+      >
+        <ComboboxInput
+          id="expense-category"
+          value={category}
+          onChange={setCategory}
+          suggestions={combinedCategories}
+          placeholder="e.g. Domain, Hosting, Plugin / License, Subcontractor..."
+          maxLength={80}
+          showQuickChips
+        />
+      </FormField>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <FormField
+          label="Amount (INR)"
+          htmlFor="expense-amount-inr"
+          required
+          error={fieldErrors.amountInr}
+        >
+          <Input
+            id="expense-amount-inr"
+            inputMode="decimal"
+            value={amountInr}
+            onChange={(e) => setAmountInr(e.target.value)}
+            placeholder="e.g. 500 or 199.99"
+            required
+          />
+        </FormField>
+
+        <FormField
+          label="Expense Date"
+          htmlFor="expense-date"
+          required
+          error={fieldErrors.expenseDate}
+        >
+          <Input
+            id="expense-date"
+            type="date"
+            value={expenseDate}
+            onChange={(e) => setExpenseDate(e.target.value)}
+            required
+          />
+        </FormField>
+
+        <FormField
+          label="Payment Method"
+          htmlFor="expense-method"
+          required
+          error={fieldErrors.paymentMethod}
+        >
+          <Select
+            id="expense-method"
+            value={paymentMethod}
+            onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+          >
+            {PAYMENT_METHODS.map((method) => (
+              <option key={method} value={method}>
+                {PAYMENT_METHOD_LABELS[method]}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      </div>
+
+      {preview && (
+        <div className="rounded-lg border border-border-subtle bg-bg-elevated/60 px-3.5 py-2 text-xs">
+          {preview.ok ? (
+            <span className="text-text-secondary">
+              Recorded direct expense:{" "}
+              <strong className="font-mono text-status-danger tabular-nums">
+                {formatPaiseToInr(preview.paise)}
+              </strong>
+            </span>
+          ) : (
+            <span className="text-status-warning">{preview.error}</span>
+          )}
+        </div>
+      )}
+
+      <FormField
+        label="Description"
+        htmlFor="expense-description"
+        required
+        error={fieldErrors.description}
+      >
+        <Input
+          id="expense-description"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="e.g. .com domain registration for 1 year"
+          required
+          maxLength={500}
+        />
+      </FormField>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <FormField
+          label="Paid To / Vendor"
+          htmlFor="expense-vendor"
+          hint="Optional vendor, registrar, host, or freelancer name."
+          error={fieldErrors.vendorName}
+        >
+          <Input
+            id="expense-vendor"
+            value={vendorName}
+            onChange={(e) => setVendorName(e.target.value)}
+            placeholder="e.g. Hostinger, GoDaddy, Namecheap"
+            maxLength={160}
+          />
+        </FormField>
+
+        <FormField
+          label="Invoice / Reference Number"
+          htmlFor="expense-reference"
+          hint="Optional invoice number or payment UTR."
+          error={fieldErrors.referenceNumber}
+        >
+          <Input
+            id="expense-reference"
+            value={referenceNumber}
+            onChange={(e) => setReferenceNumber(e.target.value)}
+            placeholder="e.g. INV-2026-8812"
+            maxLength={120}
+          />
+        </FormField>
+      </div>
+
+      <FormField
+        label="Internal Notes"
+        htmlFor="expense-notes"
+        hint="Optional internal notes. Receipt attachments will be supported in a future phase."
+        error={fieldErrors.notes}
+      >
+        <Textarea
+          id="expense-notes"
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Optional renewal date, license seat details, or remarks..."
+          maxLength={5000}
+        />
+      </FormField>
+
+      <div className="flex flex-col-reverse gap-2 border-t border-border-subtle pt-4 sm:flex-row sm:justify-end">
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={onClose}
+          disabled={isPending}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" loading={isPending}>
+          Record Expense
+        </Button>
+      </div>
+    </form>
+  );
+}

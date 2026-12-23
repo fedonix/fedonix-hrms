@@ -4,6 +4,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Users } from "lucide-react";
 import { PROJECT_STATUSES, type ProjectStatus } from "@/lib/constants/enums";
+import { paiseToInputString } from "@/lib/money";
 import {
   PROJECT_STATUS_LABELS,
   SUGGESTED_ASSIGNMENT_ROLES,
@@ -35,6 +36,7 @@ export interface EditableProjectData {
   description: string | null;
   websiteUrl: string | null;
   status: ProjectStatus;
+  contractAmountPaise?: number;
   startDate: string | null;
   expectedDeliveryDate: string | null;
   actualCompletionDate: string | null;
@@ -143,6 +145,14 @@ function ProjectFormBody({
   const [websiteUrl, setWebsiteUrl] = useState(
     mode === "edit" && initialProject ? (initialProject.websiteUrl ?? "") : "",
   );
+  const [contractAmountInr, setContractAmountInr] = useState(
+    mode === "edit" &&
+      initialProject &&
+      typeof initialProject.contractAmountPaise === "number" &&
+      initialProject.contractAmountPaise > 0
+      ? paiseToInputString(initialProject.contractAmountPaise)
+      : "",
+  );
   const [description, setDescription] = useState(
     mode === "edit" && initialProject ? (initialProject.description ?? "") : "",
   );
@@ -204,6 +214,8 @@ function ProjectFormBody({
         clientPublicId,
         projectType,
         status,
+        contractAmountInr:
+          contractAmountInr.trim() === "" ? "0" : contractAmountInr.trim(),
         startDate,
         expectedDeliveryDate,
         actualCompletionDate,
@@ -337,6 +349,21 @@ function ProjectFormBody({
               onChange={(e) => setWebsiteUrl(e.target.value)}
               placeholder="https://example.com"
               maxLength={512}
+            />
+          </FormField>
+
+          <FormField
+            label="Contract Amount (INR)"
+            htmlFor="project-contract-amount"
+            hint="Optional agreed project value (defaults to ₹0.00; editable in Finance tab)."
+            error={fieldErrors.contractAmountInr}
+          >
+            <Input
+              id="project-contract-amount"
+              inputMode="decimal"
+              value={contractAmountInr}
+              onChange={(e) => setContractAmountInr(e.target.value)}
+              placeholder="e.g. 15000"
             />
           </FormField>
         </div>

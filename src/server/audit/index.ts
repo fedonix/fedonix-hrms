@@ -41,12 +41,15 @@ export const AUDIT_ACTIONS = {
   CREDENTIAL_ACCESS_RATE_LIMITED: "CREDENTIAL_ACCESS_RATE_LIMITED",
   CREDENTIAL_ACCESS_FAILED: "CREDENTIAL_ACCESS_FAILED",
 
-  // Future Phases – Reserved canonical event types
-  CREDENTIAL_DELETED: "CREDENTIAL_DELETED",
+  // Phase 4 – Project Finance
+  PROJECT_CONTRACT_UPDATED: "PROJECT_CONTRACT_UPDATED",
   PAYMENT_CREATED: "PAYMENT_CREATED",
   PAYMENT_VOIDED: "PAYMENT_VOIDED",
   EXPENSE_CREATED: "EXPENSE_CREATED",
   EXPENSE_VOIDED: "EXPENSE_VOIDED",
+
+  // Future Phases – Reserved canonical event types
+  CREDENTIAL_DELETED: "CREDENTIAL_DELETED",
   SALARY_PAYMENT_CREATED: "SALARY_PAYMENT_CREATED",
   SALARY_PAYMENT_VOIDED: "SALARY_PAYMENT_VOIDED",
   PROJECT_DELETED: "PROJECT_DELETED",
@@ -155,6 +158,44 @@ export function buildSafeCredentialAuditMetadata(
   const filtered: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     if (ALLOWED_CREDENTIAL_AUDIT_KEYS.has(key) && value !== undefined) {
+      filtered[key] = value;
+    }
+  }
+  return scrubAuditMetadata(filtered) ?? {};
+}
+
+const ALLOWED_FINANCE_AUDIT_KEYS = new Set([
+  "projectCode",
+  "paymentCode",
+  "expenseCode",
+  "paymentType",
+  "paymentMethod",
+  "category",
+  "amountPaise",
+  "previousContractAmountPaise",
+  "newContractAmountPaise",
+  "deltaPaise",
+  "paymentDate",
+  "expenseDate",
+  "vendorName",
+  "hasReference",
+  "hasDescription",
+  "hasReceipt",
+  "hasNotes",
+  "voidReason",
+]);
+
+/**
+ * Strict allowlist filter for Project Finance audit metadata.
+ * Ensures only safe structural financial metadata is persisted, while
+ * recursively scrubbing any secret-like keys.
+ */
+export function buildSafeFinanceAuditMetadata(
+  input: Record<string, unknown>,
+): Record<string, unknown> {
+  const filtered: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (ALLOWED_FINANCE_AUDIT_KEYS.has(key) && value !== undefined) {
       filtered[key] = value;
     }
   }

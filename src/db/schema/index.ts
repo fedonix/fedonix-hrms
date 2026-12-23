@@ -22,6 +22,8 @@ import {
   CREDENTIAL_FIELD_SCOPES,
   CREDENTIAL_FIELD_TYPES,
   CREDENTIAL_STATUSES,
+  PAYMENT_METHODS,
+  PAYMENT_TYPES,
   PROJECT_STATUSES,
   USER_ROLES,
 } from "@/lib/constants/enums";
@@ -32,6 +34,8 @@ export {
   CREDENTIAL_FIELD_SCOPES,
   CREDENTIAL_FIELD_TYPES,
   CREDENTIAL_STATUSES,
+  PAYMENT_METHODS,
+  PAYMENT_TYPES,
   PROJECT_STATUSES,
   USER_ROLES,
   type ClientStatus,
@@ -39,6 +43,8 @@ export {
   type CredentialFieldScope,
   type CredentialFieldType,
   type CredentialStatus,
+  type PaymentMethod,
+  type PaymentType,
   type ProjectStatus,
   type UserRole,
 } from "@/lib/constants/enums";
@@ -290,6 +296,9 @@ export const projects = mysqlTable(
     description: text("description"),
     websiteUrl: varchar("website_url", { length: 512 }),
     status: mysqlEnum("status", PROJECT_STATUSES).notNull().default("INQUIRY"),
+    contractAmountPaise: bigint("contract_amount_paise", { mode: "number" })
+      .notNull()
+      .default(0),
     startDate: date("start_date", { mode: "string" }),
     expectedDeliveryDate: date("expected_delivery_date", { mode: "string" }),
     actualCompletionDate: date("actual_completion_date", { mode: "string" }),
@@ -500,6 +509,125 @@ export const credentialFields = mysqlTable(
   ],
 );
 
+/**
+ * 11. project_payments
+ * Append-only client payment receipt ledger linked to projects.
+ * Amounts are stored in signed BIGINT integer paise (strictly > 0 server-enforced).
+ * Permanent deletion is prohibited; corrections happen via transactional voiding.
+ */
+export const projectPayments = mysqlTable(
+  "project_payments",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    paymentCode: varchar("payment_code", { length: 24 }).notNull(),
+    projectId: bigint("project_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    paymentType: mysqlEnum("payment_type", PAYMENT_TYPES).notNull(),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    paymentDate: date("payment_date", { mode: "string" }).notNull(),
+    paymentMethod: mysqlEnum("payment_method", PAYMENT_METHODS).notNull(),
+    referenceNumber: varchar("reference_number", { length: 120 }),
+    description: varchar("description", { length: 500 }),
+    notes: text("notes"),
+    receiptUrl: varchar("receipt_url", { length: 512 }),
+    receiptPublicId: varchar("receipt_public_id", { length: 255 }),
+    recordedByUserId: bigint("recorded_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidedAt: timestamp("voided_at", { mode: "date" }),
+    voidedByUserId: bigint("voided_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidReason: varchar("void_reason", { length: 500 }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex("uq_project_payments_public_id").on(table.publicId),
+    uniqueIndex("uq_project_payments_code").on(table.paymentCode),
+    index("idx_proj_payments_project_void_date").on(
+      table.projectId,
+      table.voidedAt,
+      table.paymentDate,
+    ),
+    index("idx_proj_payments_date_void").on(table.paymentDate, table.voidedAt),
+    index("idx_proj_payments_project_created").on(
+      table.projectId,
+      table.createdAt,
+    ),
+  ],
+);
+
+/**
+ * 12. project_expenses
+ * Append-only direct project-specific expense ledger linked to projects.
+ * Strictly isolated from future Phase 5 company operating expenses and salaries.
+ */
+export const projectExpenses = mysqlTable(
+  "project_expenses",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    expenseCode: varchar("expense_code", { length: 24 }).notNull(),
+    projectId: bigint("project_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    category: varchar("category", { length: 80 }).notNull(),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    expenseDate: date("expense_date", { mode: "string" }).notNull(),
+    description: varchar("description", { length: 500 }).notNull(),
+    vendorName: varchar("vendor_name", { length: 160 }),
+    paymentMethod: mysqlEnum("payment_method", PAYMENT_METHODS)
+      .notNull()
+      .default("UPI"),
+    referenceNumber: varchar("reference_number", { length: 120 }),
+    notes: text("notes"),
+    receiptUrl: varchar("receipt_url", { length: 512 }),
+    receiptPublicId: varchar("receipt_public_id", { length: 255 }),
+    recordedByUserId: bigint("recorded_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidedAt: timestamp("voided_at", { mode: "date" }),
+    voidedByUserId: bigint("voided_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidReason: varchar("void_reason", { length: 500 }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex("uq_project_expenses_public_id").on(table.publicId),
+    uniqueIndex("uq_project_expenses_code").on(table.expenseCode),
+    index("idx_proj_expenses_project_void_date").on(
+      table.projectId,
+      table.voidedAt,
+      table.expenseDate,
+    ),
+    index("idx_proj_expenses_date_void").on(table.expenseDate, table.voidedAt),
+    index("idx_proj_expenses_project_category").on(
+      table.projectId,
+      table.category,
+      table.voidedAt,
+    ),
+    index("idx_proj_expenses_project_created").on(
+      table.projectId,
+      table.createdAt,
+    ),
+  ],
+);
+
 export type UserRecord = typeof users.$inferSelect;
 export type NewUserRecord = typeof users.$inferInsert;
 export type SessionRecord = typeof sessions.$inferSelect;
@@ -515,3 +643,7 @@ export type CredentialRecord = typeof credentials.$inferSelect;
 export type NewCredentialRecord = typeof credentials.$inferInsert;
 export type CredentialFieldRecord = typeof credentialFields.$inferSelect;
 export type NewCredentialFieldRecord = typeof credentialFields.$inferInsert;
+export type ProjectPaymentRecord = typeof projectPayments.$inferSelect;
+export type NewProjectPaymentRecord = typeof projectPayments.$inferInsert;
+export type ProjectExpenseRecord = typeof projectExpenses.$inferSelect;
+export type NewProjectExpenseRecord = typeof projectExpenses.$inferInsert;

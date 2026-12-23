@@ -25,7 +25,8 @@ function getActionTone(action: string) {
   if (
     action.includes("FAILED") ||
     action.includes("RATE_LIMITED") ||
-    action.includes("DEACTIVATED")
+    action.includes("DEACTIVATED") ||
+    action.includes("VOIDED")
   ) {
     return "danger" as const;
   }
@@ -43,6 +44,9 @@ function getActionTone(action: string) {
     action.includes("KEY_ROTATED")
   ) {
     return "vault" as const;
+  }
+  if (action.includes("CONTRACT")) {
+    return "brand" as const;
   }
   if (
     action.includes("SETTING") ||

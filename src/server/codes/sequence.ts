@@ -9,6 +9,8 @@ export type SequenceTransaction = Parameters<
 
 export const CLIENT_SEQUENCE_KEY = "CLIENT";
 export const CREDENTIAL_SEQUENCE_KEY = "CREDENTIAL";
+export const PAYMENT_SEQUENCE_KEY = "PAYMENT";
+export const PROJECT_EXPENSE_SEQUENCE_KEY = "PROJECT_EXPENSE";
 
 export function getProjectSequenceKey(year: number): string {
   return `PROJECT:${year}`;
@@ -24,6 +26,14 @@ export function formatProjectCode(year: number, sequenceNumber: number): string 
 
 export function formatCredentialCode(sequenceNumber: number): string {
   return `CRD-${String(sequenceNumber).padStart(4, "0")}`;
+}
+
+export function formatPaymentCode(sequenceNumber: number): string {
+  return `PAY-${String(sequenceNumber).padStart(4, "0")}`;
+}
+
+export function formatProjectExpenseCode(sequenceNumber: number): string {
+  return `PEX-${String(sequenceNumber).padStart(4, "0")}`;
 }
 
 interface MySqlLikeError {
@@ -73,6 +83,8 @@ export function isRetryableTransactionError(error: unknown): boolean {
         msg.includes("uq_clients_client_code") ||
         msg.includes("uq_projects_project_code") ||
         msg.includes("uq_credentials_code") ||
+        msg.includes("uq_project_payments_code") ||
+        msg.includes("uq_project_expenses_code") ||
         msg.includes("primary")
       );
     }
@@ -204,4 +216,21 @@ export async function allocateNextCredentialCode(
 ): Promise<string> {
   const nextVal = await allocateNextSequenceValue(tx, CREDENTIAL_SEQUENCE_KEY);
   return formatCredentialCode(nextVal);
+}
+
+export async function allocateNextPaymentCode(
+  tx: SequenceTransaction,
+): Promise<string> {
+  const nextVal = await allocateNextSequenceValue(tx, PAYMENT_SEQUENCE_KEY);
+  return formatPaymentCode(nextVal);
+}
+
+export async function allocateNextProjectExpenseCode(
+  tx: SequenceTransaction,
+): Promise<string> {
+  const nextVal = await allocateNextSequenceValue(
+    tx,
+    PROJECT_EXPENSE_SEQUENCE_KEY,
+  );
+  return formatProjectExpenseCode(nextVal);
 }

@@ -32,6 +32,7 @@ import {
   formatCalendarDate,
   formatIstDateTime,
 } from "@/lib/dates";
+import { formatPaiseToInr } from "@/lib/money";
 import {
   buildWhatsAppHref,
   CLIENT_TYPE_LABELS,
@@ -133,15 +134,55 @@ function formatAuditSummary(
       : "Project initialized";
   }
 
+  if (action === "PROJECT_CONTRACT_UPDATED") {
+    const prev =
+      typeof metadata.previousContractAmountPaise === "number"
+        ? formatPaiseToInr(metadata.previousContractAmountPaise)
+        : null;
+    const next =
+      typeof metadata.newContractAmountPaise === "number"
+        ? formatPaiseToInr(metadata.newContractAmountPaise)
+        : null;
+    return prev && next ? `Contract value: ${prev} → ${next}` : null;
+  }
+
+  if (action === "PAYMENT_CREATED" || action === "PAYMENT_VOIDED") {
+    const code = metadata.paymentCode ? String(metadata.paymentCode) : "Payment";
+    const amt =
+      typeof metadata.amountPaise === "number"
+        ? formatPaiseToInr(metadata.amountPaise)
+        : "";
+    const reason = metadata.voidReason
+      ? ` · Reason: ${String(metadata.voidReason)}`
+      : "";
+    return `${code}${amt ? ` (${amt})` : ""}${reason}`;
+  }
+
+  if (action === "EXPENSE_CREATED" || action === "EXPENSE_VOIDED") {
+    const code = metadata.expenseCode ? String(metadata.expenseCode) : "Expense";
+    const amt =
+      typeof metadata.amountPaise === "number"
+        ? formatPaiseToInr(metadata.amountPaise)
+        : "";
+    const cat = metadata.category ? ` · ${String(metadata.category)}` : "";
+    const reason = metadata.voidReason
+      ? ` · Reason: ${String(metadata.voidReason)}`
+      : "";
+    return `${code}${amt ? ` (${amt})` : ""}${cat}${reason}`;
+  }
+
   return null;
 }
 
 function getAuditTone(action: string) {
+  if (action.includes("VOIDED")) return "danger" as const;
   if (action.includes("ARCHIVED")) return "warning" as const;
   if (action.includes("CREATED") || action.includes("RESTORED")) {
     return "positive" as const;
   }
-  if (action.includes("STATUS")) return "brand" as const;
+  if (action.includes("STATUS") || action.includes("CONTRACT")) {
+    return "brand" as const;
+  }
   return "info" as const;
 }
 
@@ -964,6 +1005,7 @@ export function ProjectDetailClient({
           description: project.description,
           websiteUrl: project.websiteUrl,
           status: project.status,
+          contractAmountPaise: project.contractAmountPaise,
           startDate: project.startDate,
           expectedDeliveryDate: project.expectedDeliveryDate,
           actualCompletionDate: project.actualCompletionDate,

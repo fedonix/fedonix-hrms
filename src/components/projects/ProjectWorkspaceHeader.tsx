@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FolderKanban, KeyRound, LayoutGrid } from "lucide-react";
+import { FolderKanban, IndianRupee, KeyRound, LayoutGrid } from "lucide-react";
 import type { ProjectWorkspaceHeaderDto } from "@/server/queries/projects";
 import { Badge } from "@/components/ui/Badge";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -27,6 +27,13 @@ function getProjectWorkspaceTabs(publicId: string) {
       label: "Credentials",
       href: `/projects/${publicId}/credentials`,
       icon: KeyRound,
+      exact: false,
+    },
+    {
+      id: "finance",
+      label: "Finance",
+      href: `/projects/${publicId}/finance`,
+      icon: IndianRupee,
       exact: false,
     },
   ] as const;
