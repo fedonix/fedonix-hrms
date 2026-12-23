@@ -30,10 +30,18 @@ export const AUDIT_ACTIONS = {
   PROJECT_ARCHIVED: "PROJECT_ARCHIVED",
   PROJECT_RESTORED: "PROJECT_RESTORED",
 
-  // Future Phases – Reserved canonical event types
-  CREDENTIAL_REVEALED: "CREDENTIAL_REVEALED",
+  // Phase 3 – Credential Vault
   CREDENTIAL_CREATED: "CREDENTIAL_CREATED",
   CREDENTIAL_UPDATED: "CREDENTIAL_UPDATED",
+  CREDENTIAL_REVEALED: "CREDENTIAL_REVEALED",
+  CREDENTIAL_COPIED: "CREDENTIAL_COPIED",
+  CREDENTIAL_ARCHIVED: "CREDENTIAL_ARCHIVED",
+  CREDENTIAL_RESTORED: "CREDENTIAL_RESTORED",
+  CREDENTIAL_KEY_ROTATED: "CREDENTIAL_KEY_ROTATED",
+  CREDENTIAL_ACCESS_RATE_LIMITED: "CREDENTIAL_ACCESS_RATE_LIMITED",
+  CREDENTIAL_ACCESS_FAILED: "CREDENTIAL_ACCESS_FAILED",
+
+  // Future Phases – Reserved canonical event types
   CREDENTIAL_DELETED: "CREDENTIAL_DELETED",
   PAYMENT_CREATED: "PAYMENT_CREATED",
   PAYMENT_VOIDED: "PAYMENT_VOIDED",
@@ -48,7 +56,7 @@ export const AUDIT_ACTIONS = {
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 
 const SENSITIVE_KEY_PATTERN =
-  /password|secret|token|apikey|api_key|cipher|encrypted|plain_?value|authorization|cookie|private_?key|pdf_?password|hash/i;
+  /password|secret|token|apikey|api_key|cipher|encrypted|plain_?value|authorization|cookie|private_?key|pdf_?password|hash|recovery_?(?:code|email|phone|value)|passphrase|license_?key|access_?key|ssh_?key|(^|_)otp($|_)|totp|(^|_)pin($|_)|(^|_)dek($|_)|(^|_)kek($|_)|master_?key|nonce|auth_?tag|field_?value|custom_?value|credential_?value|^notes$|internal_?notes|note_?(?:text|body|value)/i;
 
 function sanitizeValue(value: unknown, depth = 0): unknown {
   if (depth > 5) return "[REDACTED_DEPTH]";
@@ -98,9 +106,59 @@ export interface AuditLogInput {
   entityType: string;
   entityId?: string | null;
   projectPublicId?: string | null;
+  credentialPublicId?: string | null;
   metadata?: Record<string, unknown> | null;
   ipAddress?: string | null;
   userAgent?: string | null;
+}
+
+const ALLOWED_CREDENTIAL_AUDIT_KEYS = new Set([
+  "credentialCode",
+  "credentialName",
+  "platform",
+  "category",
+  "clientPublicId",
+  "clientCode",
+  "projectPublicId",
+  "credentialStatus",
+  "fieldPublicId",
+  "fieldLabel",
+  "fieldScope",
+  "fieldType",
+  "hasPassword",
+  "customFieldCount",
+  "secretFieldCount",
+  "kekKeyVersion",
+  "previousKeyVersion",
+  "newKeyVersion",
+  "rotationMode",
+  "recordVersion",
+  "handoverEligible",
+  "changedMetadataFields",
+  "addedFieldLabels",
+  "updatedFieldLabels",
+  "removedFieldLabels",
+  "recentCount",
+  "limit",
+  "windowMinutes",
+  "failureCode",
+]);
+
+/**
+ * Strict allowlist filter for credential audit metadata.
+ * Ensures only safe structural metadata is ever accepted, in addition to
+ * recursive sensitive-key scrubbing.
+ */
+export function buildSafeCredentialAuditMetadata(
+  input: Record<string, unknown>,
+): Record<string, unknown> {
+  const filtered: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (ALLOWED_CREDENTIAL_AUDIT_KEYS.has(key) && value !== undefined) {
+      filtered[key] = value;
+    }
+  }
+  return scrubAuditMetadata(filtered) ?? {};
 }
 
 export type AuditDbExecutor = Pick<AppDatabase, "insert">;
@@ -127,6 +185,9 @@ export async function writeAuditLog(
     entityId: input.entityId ? input.entityId.slice(0, 64) : null,
     projectPublicId: input.projectPublicId
       ? input.projectPublicId.slice(0, 26)
+      : null,
+    credentialPublicId: input.credentialPublicId
+      ? input.credentialPublicId.slice(0, 26)
       : null,
     metadataJson: scrubAuditMetadata(input.metadata),
     ipAddress: input.ipAddress ? input.ipAddress.slice(0, 45) : null,

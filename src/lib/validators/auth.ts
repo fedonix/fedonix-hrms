@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { USER_ROLES } from "@/db/schema";
+import { USER_ROLES } from "@/lib/constants/enums";
 
 export const USERNAME_REGEX = /^[a-z0-9][a-z0-9._-]{2,31}$/;
 

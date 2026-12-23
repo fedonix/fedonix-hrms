@@ -50,10 +50,9 @@ export const NAV_ITEMS: NavItem[] = [
   {
     id: "vault",
     label: "Credential Vault",
-    href: "/vault",
+    href: "/credentials",
     icon: "vault",
     group: "Operations",
-    phaseLabel: "Phase 3",
   },
   {
     id: "portfolio",

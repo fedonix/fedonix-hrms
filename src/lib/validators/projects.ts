@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PROJECT_STATUSES, type ProjectStatus } from "@/db/schema";
+import { PROJECT_STATUSES, type ProjectStatus } from "@/lib/constants/enums";
 import { isValidCalendarDate } from "@/lib/dates";
 import { emptyToNull } from "@/lib/validators/clients";
 

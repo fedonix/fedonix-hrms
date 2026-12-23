@@ -14,7 +14,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:health": "tsx src/db/healthcheck.ts",
-    "db:bootstrap": "tsx src/db/bootstrap.ts"
+    "db:bootstrap": "tsx src/db/bootstrap.ts",
+    "vault:rotate-kek": "tsx src/server/crypto/rotate-kek.ts",
+    "vault:verify-keys": "tsx src/server/crypto/verify-keys.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

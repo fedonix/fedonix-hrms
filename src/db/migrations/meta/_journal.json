@@ -15,6 +15,13 @@
       "when": 1797942120508,
       "tag": "0001_phase2_clients_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797944498272,
+      "tag": "0002_phase3_credential_vault",
+      "breakpoints": true
     }
   ]
 }

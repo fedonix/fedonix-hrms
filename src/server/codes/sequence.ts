@@ -8,6 +8,7 @@ export type SequenceTransaction = Parameters<
 >[0];
 
 export const CLIENT_SEQUENCE_KEY = "CLIENT";
+export const CREDENTIAL_SEQUENCE_KEY = "CREDENTIAL";
 
 export function getProjectSequenceKey(year: number): string {
   return `PROJECT:${year}`;
@@ -19,6 +20,10 @@ export function formatClientCode(sequenceNumber: number): string {
 
 export function formatProjectCode(year: number, sequenceNumber: number): string {
   return `FDX-${year}-${String(sequenceNumber).padStart(3, "0")}`;
+}
+
+export function formatCredentialCode(sequenceNumber: number): string {
+  return `CRD-${String(sequenceNumber).padStart(4, "0")}`;
 }
 
 interface MySqlLikeError {
@@ -67,6 +72,7 @@ export function isRetryableTransactionError(error: unknown): boolean {
         msg.includes("code_sequences") ||
         msg.includes("uq_clients_client_code") ||
         msg.includes("uq_projects_project_code") ||
+        msg.includes("uq_credentials_code") ||
         msg.includes("primary")
       );
     }
@@ -191,4 +197,11 @@ export async function allocateNextProjectCode(
   const key = getProjectSequenceKey(businessYear);
   const nextVal = await allocateNextSequenceValue(tx, key);
   return formatProjectCode(businessYear, nextVal);
+}
+
+export async function allocateNextCredentialCode(
+  tx: SequenceTransaction,
+): Promise<string> {
+  const nextVal = await allocateNextSequenceValue(tx, CREDENTIAL_SEQUENCE_KEY);
+  return formatCredentialCode(nextVal);
 }

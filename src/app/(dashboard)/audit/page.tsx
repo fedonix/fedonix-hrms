@@ -38,6 +38,13 @@ function getActionTone(action: string) {
     return "positive" as const;
   }
   if (
+    action.includes("REVEALED") ||
+    action.includes("COPIED") ||
+    action.includes("KEY_ROTATED")
+  ) {
+    return "vault" as const;
+  }
+  if (
     action.includes("SETTING") ||
     action.includes("ROLE") ||
     action.includes("ARCHIVED")

@@ -9,31 +9,39 @@ import {
   json,
   mysqlEnum,
   mysqlTable,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
 
-export const USER_ROLES = ["SUPER_ADMIN", "MEMBER"] as const;
-export type UserRole = (typeof USER_ROLES)[number];
+import {
+  CLIENT_STATUSES,
+  CLIENT_TYPES,
+  CREDENTIAL_FIELD_SCOPES,
+  CREDENTIAL_FIELD_TYPES,
+  CREDENTIAL_STATUSES,
+  PROJECT_STATUSES,
+  USER_ROLES,
+} from "@/lib/constants/enums";
 
-export const CLIENT_TYPES = ["INDIVIDUAL", "BUSINESS"] as const;
-export type ClientType = (typeof CLIENT_TYPES)[number];
-
-export const CLIENT_STATUSES = ["ACTIVE", "ARCHIVED"] as const;
-export type ClientStatus = (typeof CLIENT_STATUSES)[number];
-
-export const PROJECT_STATUSES = [
-  "INQUIRY",
-  "PLANNING",
-  "IN_PROGRESS",
-  "ON_HOLD",
-  "REVIEW",
-  "COMPLETED",
-  "CANCELLED",
-] as const;
-export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
+export {
+  CLIENT_STATUSES,
+  CLIENT_TYPES,
+  CREDENTIAL_FIELD_SCOPES,
+  CREDENTIAL_FIELD_TYPES,
+  CREDENTIAL_STATUSES,
+  PROJECT_STATUSES,
+  USER_ROLES,
+  type ClientStatus,
+  type ClientType,
+  type CredentialFieldScope,
+  type CredentialFieldType,
+  type CredentialStatus,
+  type ProjectStatus,
+  type UserRole,
+} from "@/lib/constants/enums";
 
 /**
  * 1. users
@@ -123,6 +131,7 @@ export const auditLogs = mysqlTable(
     entityType: varchar("entity_type", { length: 64 }).notNull(),
     entityId: varchar("entity_id", { length: 64 }),
     projectPublicId: char("project_public_id", { length: 26 }),
+    credentialPublicId: char("credential_public_id", { length: 26 }),
     metadataJson: json("metadata_json").$type<Record<string, unknown> | null>(),
     ipAddress: varchar("ip_address", { length: 45 }),
     userAgent: varchar("user_agent", { length: 255 }),
@@ -146,6 +155,10 @@ export const auditLogs = mysqlTable(
     index("idx_audit_logs_entity").on(table.entityType, table.entityId),
     index("idx_audit_logs_project_created").on(
       table.projectPublicId,
+      table.createdAt,
+    ),
+    index("idx_audit_logs_credential_created").on(
+      table.credentialPublicId,
       table.createdAt,
     ),
   ],
@@ -355,6 +368,138 @@ export const projectAssignments = mysqlTable(
   ],
 );
 
+/**
+ * 9. credentials
+ * Client-owned platform credential records with optional project linkage,
+ * searchable non-secret metadata, optimistic concurrency (record_version),
+ * and AES-256-GCM wrapped per-credential DEK envelope.
+ */
+export const credentials = mysqlTable(
+  "credentials",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    credentialCode: varchar("credential_code", { length: 24 }).notNull(),
+    clientId: bigint("client_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => clients.id, { onDelete: "restrict" }),
+    projectId: bigint("project_id", { mode: "number", unsigned: true }).references(
+      () => projects.id,
+      { onDelete: "restrict" },
+    ),
+    name: varchar("name", { length: 160 }).notNull(),
+    platform: varchar("platform", { length: 120 }).notNull(),
+    category: varchar("category", { length: 80 }),
+    loginUrl: varchar("login_url", { length: 512 }),
+    username: varchar("username", { length: 191 }),
+    email: varchar("email", { length: 191 }),
+    accountId: varchar("account_id", { length: 160 }),
+    envelopeVersion: smallint("envelope_version", { unsigned: true })
+      .notNull()
+      .default(1),
+    kekKeyVersion: smallint("kek_key_version", { unsigned: true }).notNull(),
+    dekVersion: int("dek_version", { unsigned: true }).notNull().default(1),
+    encryptedDek: varchar("encrypted_dek", { length: 128 }).notNull(),
+    dekIv: varchar("dek_iv", { length: 32 }).notNull(),
+    dekAuthTag: varchar("dek_auth_tag", { length: 32 }).notNull(),
+    handoverEligible: boolean("handover_eligible").notNull().default(false),
+    recordVersion: int("record_version", { unsigned: true })
+      .notNull()
+      .default(1),
+    status: mysqlEnum("status", CREDENTIAL_STATUSES)
+      .notNull()
+      .default("ACTIVE"),
+    archivedAt: timestamp("archived_at", { mode: "date" }),
+    archivedByUserId: bigint("archived_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    createdByUserId: bigint("created_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    updatedByUserId: bigint("updated_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .onUpdateNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_credentials_public_id").on(table.publicId),
+    uniqueIndex("uq_credentials_code").on(table.credentialCode),
+    index("idx_credentials_status_updated").on(table.status, table.updatedAt),
+    index("idx_credentials_client_status").on(table.clientId, table.status),
+    index("idx_credentials_project_status").on(table.projectId, table.status),
+    index("idx_credentials_platform").on(table.platform),
+    index("idx_credentials_kek_version").on(table.kekKeyVersion),
+  ],
+);
+
+/**
+ * 10. credential_fields
+ * Normalized secret and custom fields for each credential.
+ * Standard sensitive fields (password, recovery_email, recovery_phone, notes)
+ * and custom SECRET fields are ALWAYS AES-256-GCM encrypted with the parent
+ * credential's DEK (plain_value strictly NULL whenever is_encrypted = true).
+ */
+export const credentialFields = mysqlTable(
+  "credential_fields",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    credentialId: bigint("credential_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => credentials.id, { onDelete: "cascade" }),
+    fieldScope: mysqlEnum("field_scope", CREDENTIAL_FIELD_SCOPES)
+      .notNull()
+      .default("CUSTOM"),
+    fieldKey: varchar("field_key", { length: 64 }),
+    label: varchar("label", { length: 120 }).notNull(),
+    fieldType: mysqlEnum("field_type", CREDENTIAL_FIELD_TYPES)
+      .notNull()
+      .default("TEXT"),
+    isEncrypted: boolean("is_encrypted").notNull().default(true),
+    plainValue: text("plain_value"),
+    encryptedValue: text("encrypted_value"),
+    iv: varchar("iv", { length: 32 }),
+    authTag: varchar("auth_tag", { length: 32 }),
+    includeInHandover: boolean("include_in_handover").notNull().default(false),
+    sortOrder: int("sort_order", { unsigned: true }).notNull().default(0),
+    updatedByUserId: bigint("updated_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .onUpdateNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_credential_fields_public_id").on(table.publicId),
+    uniqueIndex("uq_credential_fields_standard_slot").on(
+      table.credentialId,
+      table.fieldKey,
+    ),
+    index("idx_credential_fields_cred_order").on(
+      table.credentialId,
+      table.sortOrder,
+    ),
+  ],
+);
+
 export type UserRecord = typeof users.$inferSelect;
 export type NewUserRecord = typeof users.$inferInsert;
 export type SessionRecord = typeof sessions.$inferSelect;
@@ -366,3 +511,7 @@ export type NewClientRecord = typeof clients.$inferInsert;
 export type ProjectRecord = typeof projects.$inferSelect;
 export type NewProjectRecord = typeof projects.$inferInsert;
 export type ProjectAssignmentRecord = typeof projectAssignments.$inferSelect;
+export type CredentialRecord = typeof credentials.$inferSelect;
+export type NewCredentialRecord = typeof credentials.$inferInsert;
+export type CredentialFieldRecord = typeof credentialFields.$inferSelect;
+export type NewCredentialFieldRecord = typeof credentialFields.$inferInsert;

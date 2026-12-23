@@ -26,7 +26,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { PROJECT_STATUSES, type ProjectStatus } from "@/db/schema";
+import { PROJECT_STATUSES, type ProjectStatus } from "@/lib/constants/enums";
 import {
   diffCalendarDays,
   formatCalendarDate,

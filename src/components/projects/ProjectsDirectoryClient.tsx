@@ -14,7 +14,7 @@ import {
   Search,
   UserCheck,
 } from "lucide-react";
-import { PROJECT_STATUSES, type ProjectStatus } from "@/db/schema";
+import { PROJECT_STATUSES, type ProjectStatus } from "@/lib/constants/enums";
 import { formatCalendarDate } from "@/lib/dates";
 import {
   canArchiveProjectStatus,

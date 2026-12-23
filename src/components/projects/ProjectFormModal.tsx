@@ -3,7 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Users } from "lucide-react";
-import { PROJECT_STATUSES, type ProjectStatus } from "@/db/schema";
+import { PROJECT_STATUSES, type ProjectStatus } from "@/lib/constants/enums";
 import {
   PROJECT_STATUS_LABELS,
   SUGGESTED_ASSIGNMENT_ROLES,
