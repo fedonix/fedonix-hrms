@@ -4,27 +4,16 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  ArrowDownCircle,
-  BarChart3,
-  BookOpen,
   Briefcase,
   Building2,
   ChevronDown,
-  FileCheck2,
   FolderKanban,
-  Globe,
-  History,
   KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
-  Receipt,
-  Settings,
   ShieldCheck,
-  UserCheck,
   Users,
-  Wallet,
-  WalletCards,
   X,
 } from "lucide-react";
 import type { UserRole } from "@/db/schema";
@@ -40,20 +29,9 @@ import { Badge } from "@/components/ui/Badge";
 const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
   projects: FolderKanban,
-  clients: Users,
-  employees: UserCheck,
-  vault: KeyRound,
-  "project-finance": WalletCards,
+  credentials: KeyRound,
   "company-finance": Building2,
-  "company-expenses": Receipt,
-  "company-income": ArrowDownCircle,
-  "cash-register": BookOpen,
-  salaries: Wallet,
-  portfolio: Globe,
-  handovers: FileCheck2,
-  reports: BarChart3,
-  audit: History,
-  settings: Settings,
+  users: Users,
 };
 
 export interface ShellUser {
@@ -326,14 +304,16 @@ export function AppShell({
                     </div>
                   </div>
                   <div className="mt-1.5 space-y-1">
-                    <Link
-                      href="/settings"
-                      onClick={() => setProfileMenuOpen(false)}
-                      className="flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-text-secondary hover:bg-bg-elevated hover:text-text-primary"
-                    >
-                      <Settings className="h-3.5 w-3.5" />
-                      Settings & Governance
-                    </Link>
+                    {user.role === "SUPER_ADMIN" && (
+                      <Link
+                        href="/users"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-text-secondary hover:bg-bg-elevated hover:text-text-primary"
+                      >
+                        <Users className="h-3.5 w-3.5" />
+                        User Management
+                      </Link>
+                    )}
                     <button
                       type="button"
                       disabled={signingOut}

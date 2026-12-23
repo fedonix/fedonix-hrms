@@ -1,17 +1,11 @@
 import { notFound } from "next/navigation";
-import { getCurrentBusinessDate } from "@/lib/dates";
 import { requirePageUser } from "@/server/auth/guards";
-import { listClientOptions } from "@/server/queries/clients";
-import {
-  getProjectDetailByPublicId,
-  listAssignableUsers,
-  listDistinctProjectTypes,
-} from "@/server/queries/projects";
-import { ProjectDetailClient } from "@/components/projects/ProjectDetailClient";
+import { getSimplifiedProjectWorkspace } from "@/server/queries/simplified-projects";
+import { SimplifiedProjectWorkspaceClient } from "@/components/projects/SimplifiedProjectWorkspaceClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProjectDetailPage({
+export default async function ProjectWorkspacePage({
   params,
 }: {
   params: Promise<{ publicId: string }>;
@@ -19,24 +13,10 @@ export default async function ProjectDetailPage({
   await requirePageUser();
   const { publicId } = await params;
 
-  const [project, activeClients, allUsers, projectTypes] = await Promise.all([
-    getProjectDetailByPublicId(publicId),
-    listClientOptions({ activeOnly: true }),
-    listAssignableUsers({ activeOnly: false }),
-    listDistinctProjectTypes(),
-  ]);
-
-  if (!project) {
+  const workspace = await getSimplifiedProjectWorkspace(publicId);
+  if (!workspace) {
     notFound();
   }
 
-  return (
-    <ProjectDetailClient
-      project={project}
-      businessDate={getCurrentBusinessDate()}
-      activeClients={activeClients}
-      allUsers={allUsers}
-      projectTypes={projectTypes}
-    />
-  );
+  return <SimplifiedProjectWorkspaceClient initialWorkspace={workspace} />;
 }

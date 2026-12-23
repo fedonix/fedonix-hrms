@@ -69,6 +69,11 @@ export const updateUserRoleSchema = z.object({
   role: z.enum(USER_ROLES),
 });
 
+export const resetUserPasswordSchema = z.object({
+  userPublicId: z.string().length(26, "Invalid user identifier."),
+  password: strongPasswordSchema,
+});
+
 export const bootstrapAccountSchema = z.object({
   username: usernameSchema,
   displayName: displayNameSchema,

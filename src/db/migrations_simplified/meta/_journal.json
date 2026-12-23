@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1798040014503,
+      "tag": "0000_familiar_charles_xavier",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1798040667584,
+      "tag": "0001_opposite_mathemanic",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1798041486014,
+      "tag": "0002_messy_blonde_phantom",
+      "breakpoints": true
+    }
+  ]
+}

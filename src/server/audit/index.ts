@@ -1,6 +1,7 @@
 import { ulid } from "ulid";
 import { getDb, type AppDatabase } from "@/db";
 import { auditLogs, type UserRole } from "@/db/schema";
+import { auditLogs as simplifiedAuditLogs } from "@/db/schema/simplified";
 
 export const AUDIT_ACTIONS = {
   // Phase 1 – Authentication, Users, Bootstrap & Settings
@@ -485,6 +486,42 @@ export async function writeAuditLog(
     metadataJson: scrubAuditMetadata(input.metadata),
     ipAddress: input.ipAddress ? input.ipAddress.slice(0, 45) : null,
     userAgent: input.userAgent ? input.userAgent.slice(0, 255) : null,
+  });
+
+  return publicId;
+}
+
+/**
+ * Append-only audit writer targeting the simplified 12-table `audit_logs` schema
+ * (used in fedonix_hrms_dev and Stage 2+ simplified modules).
+ */
+export async function writeSimplifiedAuditLog(
+  input: AuditLogInput,
+  dbExecutor?: AuditDbExecutor,
+): Promise<string> {
+  const executor = dbExecutor ?? getDb();
+  const publicId = ulid();
+
+  const mergedMetadata: Record<string, unknown> = {
+    ...(input.metadata ?? {}),
+    ...(input.actorRole ? { actorRole: String(input.actorRole).slice(0, 32) } : {}),
+    ...(input.ipAddress ? { ipAddress: input.ipAddress.slice(0, 45) } : {}),
+    ...(input.userAgent ? { userAgent: input.userAgent.slice(0, 255) } : {}),
+  };
+
+  await executor.insert(simplifiedAuditLogs).values({
+    publicId,
+    actorUserId: input.actorUserId ?? null,
+    actorUsername: input.actorUsername
+      ? input.actorUsername.slice(0, 64)
+      : null,
+    action: input.action,
+    entityType: input.entityType.slice(0, 64),
+    entityId: input.entityId ? input.entityId.slice(0, 64) : null,
+    metadataJson:
+      Object.keys(mergedMetadata).length > 0
+        ? scrubAuditMetadata(mergedMetadata)
+        : null,
   });
 
   return publicId;

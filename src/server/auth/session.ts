@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { ulid } from "ulid";
 import { getDb, type AppDatabase } from "@/db";
-import { sessions, users, type UserRole } from "@/db/schema";
+import { sessions, users, type SimplifiedUserRole as UserRole } from "@/db/schema/simplified";
 import { getServerEnv, getSessionSecret } from "@/lib/env";
 
 export const SESSION_COOKIE_NAME =
