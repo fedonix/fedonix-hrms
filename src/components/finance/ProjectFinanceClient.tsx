@@ -5,14 +5,17 @@ import Link from "next/link";
 import { Lock, Pencil, Plus, Wallet } from "lucide-react";
 import { formatIstDateTime } from "@/lib/dates";
 import { PAYMENT_TYPE_LABELS } from "@/lib/validators/finance";
+import type { FinancialAccountOptionDto } from "@/server/queries/company-finance";
 import type {
   ProjectExpenseDto,
   ProjectFinanceWorkspaceDto,
   ProjectPaymentDto,
+  ProjectPaymentRefundDto,
 } from "@/server/queries/finance";
 import { Button } from "@/components/ui/Button";
 import { AddExpenseModal } from "@/components/finance/AddExpenseModal";
 import { AddPaymentModal } from "@/components/finance/AddPaymentModal";
+import { AddRefundModal } from "@/components/finance/AddRefundModal";
 import { ContractAmountModal } from "@/components/finance/ContractAmountModal";
 import { ProjectExpensesSection } from "@/components/finance/ProjectExpensesSection";
 import { ProjectFinanceSummaryCards } from "@/components/finance/ProjectFinanceSummaryCards";
@@ -26,14 +29,18 @@ export function ProjectFinanceClient({
   data,
   businessDate,
   categorySuggestions,
+  accounts = [],
 }: {
   data: ProjectFinanceWorkspaceDto;
   businessDate: string;
   categorySuggestions: string[];
+  accounts?: FinancialAccountOptionDto[];
 }) {
   const [contractOpen, setContractOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [expenseOpen, setExpenseOpen] = useState(false);
+  const [refundTargetPayment, setRefundTargetPayment] =
+    useState<ProjectPaymentDto | null>(null);
   const [voidTarget, setVoidTarget] = useState<VoidTargetSummary | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -48,6 +55,18 @@ export function ProjectFinanceClient({
       date: payment.paymentDate,
       amountPaise: payment.amountPaise,
       subtitle: payment.description ?? payment.referenceNumber,
+    });
+  }
+
+  function openVoidRefund(refund: ProjectPaymentRefundDto) {
+    setVoidTarget({
+      kind: "REFUND",
+      publicId: refund.publicId,
+      code: refund.refundCode,
+      label: `Client Refund (${refund.paymentCode})`,
+      date: refund.refundDate,
+      amountPaise: refund.amountPaise,
+      subtitle: refund.reason,
     });
   }
 
@@ -164,11 +183,16 @@ export function ProjectFinanceClient({
       {/* Payment Ledger */}
       <ProjectPaymentsSection
         payments={data.payments}
-        activeTotalPaise={summary.totalReceivedPaise}
+        refunds={data.refunds}
+        grossTotalPaise={summary.grossReceivedPaise}
+        refundTotalPaise={summary.totalRefundedPaise}
+        activeTotalPaise={summary.netReceivedPaise}
         voidedCount={data.voidedPaymentCount}
         isArchived={project.isArchived}
         onAddPayment={() => setPaymentOpen(true)}
         onVoidPayment={openVoidPayment}
+        onRefundPayment={(payment) => setRefundTargetPayment(payment)}
+        onVoidRefund={openVoidRefund}
       />
 
       {/* Project Expense Ledger */}
@@ -197,6 +221,18 @@ export function ProjectFinanceClient({
         projectPublicId={project.publicId}
         projectCode={project.projectCode}
         businessDate={businessDate}
+        accounts={accounts}
+        onSuccess={(msg) => setFeedback(msg)}
+      />
+
+      <AddRefundModal
+        open={refundTargetPayment !== null}
+        onClose={() => setRefundTargetPayment(null)}
+        projectPublicId={project.publicId}
+        projectCode={project.projectCode}
+        payment={refundTargetPayment}
+        businessDate={businessDate}
+        accounts={accounts}
         onSuccess={(msg) => setFeedback(msg)}
       />
 
@@ -207,6 +243,7 @@ export function ProjectFinanceClient({
         projectCode={project.projectCode}
         businessDate={businessDate}
         categorySuggestions={categorySuggestions}
+        accounts={accounts}
         onSuccess={(msg) => setFeedback(msg)}
       />
 

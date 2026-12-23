@@ -48,10 +48,33 @@ export const AUDIT_ACTIONS = {
   EXPENSE_CREATED: "EXPENSE_CREATED",
   EXPENSE_VOIDED: "EXPENSE_VOIDED",
 
-  // Future Phases – Reserved canonical event types
-  CREDENTIAL_DELETED: "CREDENTIAL_DELETED",
+  // Phase 5 – Company Finance, Cash Register, Refunds, Employees & Salaries
+  PROJECT_REFUND_CREATED: "PROJECT_REFUND_CREATED",
+  PROJECT_REFUND_VOIDED: "PROJECT_REFUND_VOIDED",
+  FINANCIAL_ACCOUNT_CREATED: "FINANCIAL_ACCOUNT_CREATED",
+  FINANCIAL_ACCOUNT_UPDATED: "FINANCIAL_ACCOUNT_UPDATED",
+  FINANCIAL_ACCOUNT_ARCHIVED: "FINANCIAL_ACCOUNT_ARCHIVED",
+  FINANCIAL_ACCOUNT_RESTORED: "FINANCIAL_ACCOUNT_RESTORED",
+  OPENING_BALANCE_RECORDED: "OPENING_BALANCE_RECORDED",
+  OPENING_BALANCE_ADJUSTED: "OPENING_BALANCE_ADJUSTED",
+  LEDGER_ACCOUNT_RECONCILED: "LEDGER_ACCOUNT_RECONCILED",
+  COMPANY_EXPENSE_CREATED: "COMPANY_EXPENSE_CREATED",
+  COMPANY_EXPENSE_VOIDED: "COMPANY_EXPENSE_VOIDED",
+  COMPANY_INCOME_CREATED: "COMPANY_INCOME_CREATED",
+  COMPANY_INCOME_VOIDED: "COMPANY_INCOME_VOIDED",
+  ACCOUNT_TRANSFER_CREATED: "ACCOUNT_TRANSFER_CREATED",
+  ACCOUNT_TRANSFER_VOIDED: "ACCOUNT_TRANSFER_VOIDED",
+  EMPLOYEE_CREATED: "EMPLOYEE_CREATED",
+  EMPLOYEE_UPDATED: "EMPLOYEE_UPDATED",
+  EMPLOYEE_STATUS_CHANGED: "EMPLOYEE_STATUS_CHANGED",
+  SALARY_REVISION_CREATED: "SALARY_REVISION_CREATED",
+  SALARY_PERIOD_CREATED: "SALARY_PERIOD_CREATED",
+  SALARY_PERIOD_UPDATED: "SALARY_PERIOD_UPDATED",
   SALARY_PAYMENT_CREATED: "SALARY_PAYMENT_CREATED",
   SALARY_PAYMENT_VOIDED: "SALARY_PAYMENT_VOIDED",
+
+  // Future Phases – Reserved canonical event types
+  CREDENTIAL_DELETED: "CREDENTIAL_DELETED",
   PROJECT_DELETED: "PROJECT_DELETED",
   HANDOVER_GENERATED: "HANDOVER_GENERATED",
 } as const;
@@ -168,6 +191,10 @@ const ALLOWED_FINANCE_AUDIT_KEYS = new Set([
   "projectCode",
   "paymentCode",
   "expenseCode",
+  "refundCode",
+  "ledgerEntryCode",
+  "accountCode",
+  "accountName",
   "paymentType",
   "paymentMethod",
   "category",
@@ -177,12 +204,15 @@ const ALLOWED_FINANCE_AUDIT_KEYS = new Set([
   "deltaPaise",
   "paymentDate",
   "expenseDate",
+  "refundDate",
   "vendorName",
   "hasReference",
   "hasDescription",
   "hasReceipt",
   "hasNotes",
+  "reason",
   "voidReason",
+  "reversalDate",
 ]);
 
 /**
@@ -196,6 +226,111 @@ export function buildSafeFinanceAuditMetadata(
   const filtered: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     if (ALLOWED_FINANCE_AUDIT_KEYS.has(key) && value !== undefined) {
+      filtered[key] = value;
+    }
+  }
+  return scrubAuditMetadata(filtered) ?? {};
+}
+
+const ALLOWED_COMPANY_FINANCE_AUDIT_KEYS = new Set([
+  "accountCode",
+  "accountName",
+  "accountType",
+  "accountStatus",
+  "fromAccountCode",
+  "toAccountCode",
+  "ledgerEntryCode",
+  "reversesEntryCode",
+  "expenseCode",
+  "incomeCode",
+  "transferCode",
+  "incomeType",
+  "category",
+  "amountPaise",
+  "signedAmountPaise",
+  "deltaPaise",
+  "entryDate",
+  "expenseDate",
+  "receiptDate",
+  "transferDate",
+  "effectiveDate",
+  "reversalDate",
+  "paymentMethod",
+  "vendorName",
+  "payerName",
+  "sourceType",
+  "sourceCode",
+  "hasReference",
+  "hasReceipt",
+  "hasNotes",
+  "reason",
+  "voidReason",
+  "changedFields",
+]);
+
+/**
+ * Strict allowlist filter for Phase 5 Company Finance audit metadata.
+ */
+export function buildSafeCompanyFinanceAuditMetadata(
+  input: Record<string, unknown>,
+): Record<string, unknown> {
+  const filtered: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (ALLOWED_COMPANY_FINANCE_AUDIT_KEYS.has(key) && value !== undefined) {
+      filtered[key] = value;
+    }
+  }
+  return scrubAuditMetadata(filtered) ?? {};
+}
+
+const ALLOWED_EMPLOYEE_SALARY_AUDIT_KEYS = new Set([
+  "employeeCode",
+  "employeeStatus",
+  "previousStatus",
+  "newStatus",
+  "hasLinkedUser",
+  "linkedUsername",
+  "designation",
+  "department",
+  "joiningDate",
+  "exitDate",
+  "changedFields",
+  "monthlySalaryPaise",
+  "previousMonthlySalaryPaise",
+  "effectiveFrom",
+  "effectivePayrollPeriod",
+  "closedPreviousEffectiveTo",
+  "revisionReason",
+  "periodCode",
+  "periodKey",
+  "grossSalaryPaise",
+  "baseRevisionSalaryPaise",
+  "deductionsPaise",
+  "netPayablePaise",
+  "grossAdjustmentReason",
+  "deductionReason",
+  "paymentCode",
+  "paymentKind",
+  "amountPaise",
+  "paymentDate",
+  "paymentMethod",
+  "accountCode",
+  "ledgerEntryCode",
+  "hasReference",
+  "hasNotes",
+  "voidReason",
+  "reversalDate",
+]);
+
+/**
+ * Strict allowlist filter for Phase 5 Employee & Salary audit metadata.
+ */
+export function buildSafeEmployeeSalaryAuditMetadata(
+  input: Record<string, unknown>,
+): Record<string, unknown> {
+  const filtered: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (ALLOWED_EMPLOYEE_SALARY_AUDIT_KEYS.has(key) && value !== undefined) {
       filtered[key] = value;
     }
   }

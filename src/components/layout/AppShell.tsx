@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  ArrowDownCircle,
   BarChart3,
+  BookOpen,
   Briefcase,
   Building2,
   ChevronDown,
@@ -16,8 +18,10 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Receipt,
   Settings,
   ShieldCheck,
+  UserCheck,
   Users,
   Wallet,
   WalletCards,
@@ -37,9 +41,13 @@ const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> 
   dashboard: LayoutDashboard,
   projects: FolderKanban,
   clients: Users,
+  employees: UserCheck,
   vault: KeyRound,
   "project-finance": WalletCards,
   "company-finance": Building2,
+  "company-expenses": Receipt,
+  "company-income": ArrowDownCircle,
+  "cash-register": BookOpen,
   salaries: Wallet,
   portfolio: Globe,
   handovers: FileCheck2,
@@ -71,10 +79,14 @@ export function AppShell({
   const [signingOut, setSigningOut] = useState(false);
 
   const navItems = getNavigationForRole(user.role);
+  const isNavItemActive = (href: string, exact?: boolean) =>
+    exact || href === "/"
+      ? pathname === href
+      : pathname === href || pathname.startsWith(`${href}/`);
+
   const activeItem =
-    navItems.find((item) =>
-      item.href === "/" ? pathname === "/" : pathname.startsWith(item.href),
-    ) ?? navItems[0];
+    navItems.find((item) => isNavItemActive(item.href, item.exact)) ??
+    navItems[0];
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -138,10 +150,7 @@ export function AppShell({
                 <ul className="space-y-0.5">
                   {items.map((item) => {
                     const Icon = ICON_MAP[item.icon];
-                    const isActive =
-                      item.href === "/"
-                        ? pathname === "/"
-                        : pathname.startsWith(item.href);
+                    const isActive = isNavItemActive(item.href, item.exact);
 
                     return (
                       <li key={item.id}>

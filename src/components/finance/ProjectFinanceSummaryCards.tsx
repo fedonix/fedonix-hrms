@@ -61,23 +61,31 @@ export function ProjectFinanceSummaryCards({
         </CardContent>
       </Card>
 
-      {/* 2. Total Received */}
+      {/* 2. Net Received (Gross Receipts - Client Refunds) */}
       <Card>
         <CardContent className="p-5">
           <div className="flex items-start justify-between gap-2">
             <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-              Total Received
+              Net Received
             </span>
             <ArrowDownLeft className="h-4 w-4 shrink-0 text-status-positive" />
           </div>
           <p className="mt-3 font-mono text-2xl font-bold tabular-nums text-status-positive">
-            {formatPaiseToInr(summary.totalReceivedPaise)}
+            {formatPaiseToInr(summary.netReceivedPaise)}
           </p>
-          <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-text-muted">
-              {summary.activePaymentCount} active{" "}
-              {summary.activePaymentCount === 1 ? "payment" : "payments"}
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-text-muted">
+            <span>
+              Gross:{" "}
+              <span className="font-mono text-text-secondary tabular-nums">
+                {formatPaiseToInr(summary.grossReceivedPaise)}
+              </span>{" "}
+              ({summary.activePaymentCount})
             </span>
+            {summary.totalRefundedPaise > 0 && (
+              <Badge tone="danger">
+                Refunds: -{formatPaiseToInr(summary.totalRefundedPaise)}
+              </Badge>
+            )}
             {summary.overpaidAmountPaise > 0 && (
               <Badge tone="info">
                 +{formatPaiseToInr(summary.overpaidAmountPaise)} over contract
@@ -168,7 +176,7 @@ export function ProjectFinanceSummaryCards({
             {formatPaiseToInr(summary.availableProjectCashPaise)}
           </p>
           <p className="mt-2.5 text-xs text-text-muted">
-            Total Received minus Project Expenses (funds on hand)
+            Net Received minus Project Expenses (funds on hand)
           </p>
         </CardContent>
       </Card>

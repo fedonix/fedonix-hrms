@@ -12,6 +12,17 @@ export const CREDENTIAL_SEQUENCE_KEY = "CREDENTIAL";
 export const PAYMENT_SEQUENCE_KEY = "PAYMENT";
 export const PROJECT_EXPENSE_SEQUENCE_KEY = "PROJECT_EXPENSE";
 
+// Phase 5 — Company Finance, Cash Register, Refunds, Employees & Salaries
+export const FIN_ACCOUNT_SEQUENCE_KEY = "FIN_ACCOUNT";
+export const PROJECT_REFUND_SEQUENCE_KEY = "PROJECT_REFUND";
+export const LEDGER_ENTRY_SEQUENCE_KEY = "LEDGER_ENTRY";
+export const COMPANY_EXPENSE_SEQUENCE_KEY = "COMPANY_EXPENSE";
+export const COMPANY_INCOME_SEQUENCE_KEY = "COMPANY_INCOME";
+export const ACCOUNT_TRANSFER_SEQUENCE_KEY = "ACCOUNT_TRANSFER";
+export const EMPLOYEE_SEQUENCE_KEY = "EMPLOYEE";
+export const SALARY_PERIOD_SEQUENCE_KEY = "SALARY_PERIOD";
+export const SALARY_PAYMENT_SEQUENCE_KEY = "SALARY_PAYMENT";
+
 export function getProjectSequenceKey(year: number): string {
   return `PROJECT:${year}`;
 }
@@ -34,6 +45,42 @@ export function formatPaymentCode(sequenceNumber: number): string {
 
 export function formatProjectExpenseCode(sequenceNumber: number): string {
   return `PEX-${String(sequenceNumber).padStart(4, "0")}`;
+}
+
+export function formatFinancialAccountCode(sequenceNumber: number): string {
+  return `ACC-${String(sequenceNumber).padStart(4, "0")}`;
+}
+
+export function formatProjectRefundCode(sequenceNumber: number): string {
+  return `RFD-${String(sequenceNumber).padStart(4, "0")}`;
+}
+
+export function formatLedgerEntryCode(sequenceNumber: number): string {
+  return `LDG-${String(sequenceNumber).padStart(6, "0")}`;
+}
+
+export function formatCompanyExpenseCode(sequenceNumber: number): string {
+  return `CEX-${String(sequenceNumber).padStart(4, "0")}`;
+}
+
+export function formatCompanyIncomeCode(sequenceNumber: number): string {
+  return `INC-${String(sequenceNumber).padStart(4, "0")}`;
+}
+
+export function formatAccountTransferCode(sequenceNumber: number): string {
+  return `TRF-${String(sequenceNumber).padStart(4, "0")}`;
+}
+
+export function formatEmployeeCode(sequenceNumber: number): string {
+  return `EMP-${String(sequenceNumber).padStart(4, "0")}`;
+}
+
+export function formatSalaryPeriodCode(sequenceNumber: number): string {
+  return `SPR-${String(sequenceNumber).padStart(4, "0")}`;
+}
+
+export function formatSalaryPaymentCode(sequenceNumber: number): string {
+  return `SAL-${String(sequenceNumber).padStart(4, "0")}`;
 }
 
 interface MySqlLikeError {
@@ -85,6 +132,15 @@ export function isRetryableTransactionError(error: unknown): boolean {
         msg.includes("uq_credentials_code") ||
         msg.includes("uq_project_payments_code") ||
         msg.includes("uq_project_expenses_code") ||
+        msg.includes("uq_financial_accounts_code") ||
+        msg.includes("uq_proj_pay_refunds_code") ||
+        msg.includes("uq_company_ledger_code") ||
+        msg.includes("uq_company_expenses_code") ||
+        msg.includes("uq_company_other_incomes_code") ||
+        msg.includes("uq_account_transfers_code") ||
+        msg.includes("uq_employees_code") ||
+        msg.includes("uq_salary_periods_code") ||
+        msg.includes("uq_salary_payments_code") ||
         msg.includes("primary")
       );
     }
@@ -233,4 +289,88 @@ export async function allocateNextProjectExpenseCode(
     PROJECT_EXPENSE_SEQUENCE_KEY,
   );
   return formatProjectExpenseCode(nextVal);
+}
+
+export async function allocateNextFinancialAccountCode(
+  tx: SequenceTransaction,
+): Promise<string> {
+  const nextVal = await allocateNextSequenceValue(tx, FIN_ACCOUNT_SEQUENCE_KEY);
+  return formatFinancialAccountCode(nextVal);
+}
+
+export async function allocateNextProjectRefundCode(
+  tx: SequenceTransaction,
+): Promise<string> {
+  const nextVal = await allocateNextSequenceValue(
+    tx,
+    PROJECT_REFUND_SEQUENCE_KEY,
+  );
+  return formatProjectRefundCode(nextVal);
+}
+
+export async function allocateNextLedgerEntryCode(
+  tx: SequenceTransaction,
+): Promise<string> {
+  const nextVal = await allocateNextSequenceValue(
+    tx,
+    LEDGER_ENTRY_SEQUENCE_KEY,
+  );
+  return formatLedgerEntryCode(nextVal);
+}
+
+export async function allocateNextCompanyExpenseCode(
+  tx: SequenceTransaction,
+): Promise<string> {
+  const nextVal = await allocateNextSequenceValue(
+    tx,
+    COMPANY_EXPENSE_SEQUENCE_KEY,
+  );
+  return formatCompanyExpenseCode(nextVal);
+}
+
+export async function allocateNextCompanyIncomeCode(
+  tx: SequenceTransaction,
+): Promise<string> {
+  const nextVal = await allocateNextSequenceValue(
+    tx,
+    COMPANY_INCOME_SEQUENCE_KEY,
+  );
+  return formatCompanyIncomeCode(nextVal);
+}
+
+export async function allocateNextAccountTransferCode(
+  tx: SequenceTransaction,
+): Promise<string> {
+  const nextVal = await allocateNextSequenceValue(
+    tx,
+    ACCOUNT_TRANSFER_SEQUENCE_KEY,
+  );
+  return formatAccountTransferCode(nextVal);
+}
+
+export async function allocateNextEmployeeCode(
+  tx: SequenceTransaction,
+): Promise<string> {
+  const nextVal = await allocateNextSequenceValue(tx, EMPLOYEE_SEQUENCE_KEY);
+  return formatEmployeeCode(nextVal);
+}
+
+export async function allocateNextSalaryPeriodCode(
+  tx: SequenceTransaction,
+): Promise<string> {
+  const nextVal = await allocateNextSequenceValue(
+    tx,
+    SALARY_PERIOD_SEQUENCE_KEY,
+  );
+  return formatSalaryPeriodCode(nextVal);
+}
+
+export async function allocateNextSalaryPaymentCode(
+  tx: SequenceTransaction,
+): Promise<string> {
+  const nextVal = await allocateNextSequenceValue(
+    tx,
+    SALARY_PAYMENT_SEQUENCE_KEY,
+  );
+  return formatSalaryPaymentCode(nextVal);
 }

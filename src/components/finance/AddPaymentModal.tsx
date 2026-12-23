@@ -14,6 +14,7 @@ import {
   PAYMENT_TYPE_LABELS,
 } from "@/lib/validators/finance";
 import { createProjectPaymentAction } from "@/server/actions/finance";
+import type { FinancialAccountOptionDto } from "@/server/queries/company-finance";
 import { Button } from "@/components/ui/Button";
 import { FormField, Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -26,6 +27,7 @@ export function AddPaymentModal({
   projectPublicId,
   projectCode,
   businessDate,
+  accounts = [],
   onSuccess,
 }: {
   open: boolean;
@@ -33,6 +35,7 @@ export function AddPaymentModal({
   projectPublicId: string;
   projectCode: string;
   businessDate: string;
+  accounts?: FinancialAccountOptionDto[];
   onSuccess: (message: string) => void;
 }) {
   return (
@@ -40,7 +43,7 @@ export function AddPaymentModal({
       open={open}
       onClose={onClose}
       title={`Record Payment · ${projectCode}`}
-      description="Append a new client payment receipt to this project's ledger. Entries are append-only and never overwrite previous payments."
+      description="Append a new client payment receipt to this project's ledger and automatically sync 1:1 to the Company Cash Register."
       size="lg"
     >
       {open && (
@@ -49,6 +52,7 @@ export function AddPaymentModal({
           onClose={onClose}
           projectPublicId={projectPublicId}
           businessDate={businessDate}
+          accounts={accounts}
           onSuccess={onSuccess}
         />
       )}
@@ -56,15 +60,37 @@ export function AddPaymentModal({
   );
 }
 
+function resolveDefaultAccountId(
+  method: PaymentMethod,
+  accounts: FinancialAccountOptionDto[],
+): string {
+  if (method === "CASH") {
+    return (
+      accounts.find((a) => a.isDefaultCash)?.publicId ??
+      accounts.find((a) => a.accountType === "CASH")?.publicId ??
+      accounts[0]?.publicId ??
+      ""
+    );
+  }
+  return (
+    accounts.find((a) => a.isDefaultBank)?.publicId ??
+    accounts.find((a) => a.accountType === "BANK")?.publicId ??
+    accounts[0]?.publicId ??
+    ""
+  );
+}
+
 function AddPaymentFormBody({
   onClose,
   projectPublicId,
   businessDate,
+  accounts,
   onSuccess,
 }: {
   onClose: () => void;
   projectPublicId: string;
   businessDate: string;
+  accounts: FinancialAccountOptionDto[];
   onSuccess: (message: string) => void;
 }) {
   const router = useRouter();
@@ -74,6 +100,10 @@ function AddPaymentFormBody({
   const [amountInr, setAmountInr] = useState("");
   const [paymentDate, setPaymentDate] = useState(businessDate);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("UPI");
+  const [accountPublicId, setAccountPublicId] = useState<string>(() =>
+    resolveDefaultAccountId("UPI", accounts),
+  );
+  const [accountManuallySelected, setAccountManuallySelected] = useState(false);
   const [referenceNumber, setReferenceNumber] = useState("");
   const [description, setDescription] = useState("");
   const [notes, setNotes] = useState("");
@@ -98,6 +128,7 @@ function AddPaymentFormBody({
         amountInr: amountInr.trim(),
         paymentDate,
         paymentMethod,
+        accountPublicId: accountPublicId || null,
         referenceNumber,
         description,
         notes,
@@ -187,7 +218,15 @@ function AddPaymentFormBody({
           <Select
             id="payment-method"
             value={paymentMethod}
-            onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+            onChange={(e) => {
+              const nextMethod = e.target.value as PaymentMethod;
+              setPaymentMethod(nextMethod);
+              if (!accountManuallySelected) {
+                setAccountPublicId(
+                  resolveDefaultAccountId(nextMethod, accounts),
+                );
+              }
+            }}
           >
             {PAYMENT_METHODS.map((method) => (
               <option key={method} value={method}>
@@ -197,6 +236,30 @@ function AddPaymentFormBody({
           </Select>
         </FormField>
       </div>
+
+      {accounts.length > 0 && (
+        <FormField
+          label="Deposit Account"
+          htmlFor="payment-account"
+          hint="CASH defaults to Company Cash Drawer; non-cash methods default to Primary Bank Account."
+          error={fieldErrors.accountPublicId}
+        >
+          <Select
+            id="payment-account"
+            value={accountPublicId}
+            onChange={(e) => {
+              setAccountPublicId(e.target.value);
+              setAccountManuallySelected(true);
+            }}
+          >
+            {accounts.map((acc) => (
+              <option key={acc.publicId} value={acc.publicId}>
+                {acc.name} ({acc.accountCode} · {acc.accountType})
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      )}
 
       {preview && (
         <div className="rounded-lg border border-border-subtle bg-bg-elevated/60 px-3.5 py-2 text-xs">

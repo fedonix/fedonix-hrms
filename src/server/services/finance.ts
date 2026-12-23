@@ -1,13 +1,21 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { ulid } from "ulid";
 import { getDb } from "@/db";
-import { projectExpenses, projectPayments, projects } from "@/db/schema";
+import {
+  projectExpenses,
+  projectPaymentRefunds,
+  projectPayments,
+  projects,
+} from "@/db/schema";
+import { getCurrentBusinessDate } from "@/lib/dates";
 import { parseInrToPaise } from "@/lib/money";
 import {
   createProjectExpenseSchema,
+  createProjectPaymentRefundSchema,
   createProjectPaymentSchema,
   updateProjectContractSchema,
   voidProjectExpenseSchema,
+  voidProjectPaymentRefundSchema,
   voidProjectPaymentSchema,
 } from "@/lib/validators/finance";
 import {
@@ -22,9 +30,16 @@ import { isValidCloudinaryAssetReference } from "@/server/cloudinary";
 import {
   allocateNextPaymentCode,
   allocateNextProjectExpenseCode,
+  allocateNextProjectRefundCode,
   runWithSequenceRetry,
 } from "@/server/codes/sequence";
 import type { ServiceActor, ServiceResult } from "@/server/services/clients";
+import {
+  getInsertId,
+  postLedgerEntryTx,
+  postReversalLedgerEntryTx,
+  resolveActiveAccountForTransactionTx,
+} from "@/server/services/company-ledger";
 
 export interface FinanceServiceOptions {
   now?: Date;
@@ -265,6 +280,7 @@ export async function createProjectPaymentService(
           id: projects.id,
           publicId: projects.publicId,
           projectCode: projects.projectCode,
+          name: projects.name,
           isArchived: projects.isArchived,
         })
         .from(projects)
@@ -284,12 +300,23 @@ export async function createProjectPaymentService(
         };
       }
 
+      const accountResolution = await resolveActiveAccountForTransactionTx(tx, {
+        accountPublicId: data.accountPublicId,
+        paymentMethod: data.paymentMethod,
+        actorUserId: actor.id,
+      });
+      if (!accountResolution.ok) {
+        return { ok: false as const, error: accountResolution.error };
+      }
+      const account = accountResolution.account;
+
       const paymentCode = await allocateNextPaymentCode(tx);
 
-      await tx.insert(projectPayments).values({
+      const insertRes = await tx.insert(projectPayments).values({
         publicId,
         paymentCode,
         projectId: project.id,
+        accountId: account.id,
         paymentType: data.paymentType,
         amountPaise,
         paymentDate: data.paymentDate,
@@ -299,6 +326,28 @@ export async function createProjectPaymentService(
         notes: data.notes,
         receiptUrl: data.receiptUrl,
         receiptPublicId: data.receiptPublicId,
+        recordedByUserId: actor.id,
+      });
+      const paymentId = getInsertId(insertRes);
+
+      const ledgerEntry = await postLedgerEntryTx(tx, {
+        accountId: account.id,
+        entryDate: data.paymentDate,
+        direction: "INFLOW",
+        amountPaise,
+        sourceType: "PROJECT_PAYMENT",
+        sourceId: paymentId,
+        sourcePublicId: publicId,
+        sourceCode: paymentCode,
+        entryRole: "PRIMARY",
+        projectId: project.id,
+        category: data.paymentType,
+        description:
+          data.description ||
+          `Project payment (${data.paymentType}) · ${project.projectCode}`,
+        counterpartyName: project.name,
+        paymentMethod: data.paymentMethod,
+        referenceNumber: data.referenceNumber,
         recordedByUserId: actor.id,
       });
 
@@ -314,6 +363,9 @@ export async function createProjectPaymentService(
           metadata: buildSafeFinanceAuditMetadata({
             projectCode: project.projectCode,
             paymentCode,
+            ledgerEntryCode: ledgerEntry.entryCode,
+            accountCode: account.accountCode,
+            accountName: account.name,
             paymentType: data.paymentType,
             paymentMethod: data.paymentMethod,
             amountPaise,
@@ -436,6 +488,25 @@ export async function voidProjectPaymentService(
         };
       }
 
+      // Guard Decision 4: cannot void a genuine payment that already has active refunds linked
+      const activeRefundRows = await tx
+        .select({ id: projectPaymentRefunds.id })
+        .from(projectPaymentRefunds)
+        .where(
+          and(
+            eq(projectPaymentRefunds.projectPaymentId, payment.id),
+            isNull(projectPaymentRefunds.voidedAt),
+          ),
+        )
+        .limit(1);
+
+      if (activeRefundRows[0]) {
+        return {
+          ok: false as const,
+          error: `Payment ${payment.paymentCode} has active client refund(s) linked to it. Void the refund(s) first or leave this genuine receipt intact.`,
+        };
+      }
+
       const updateResult = await tx
         .update(projectPayments)
         .set({
@@ -458,6 +529,15 @@ export async function voidProjectPaymentService(
         };
       }
 
+      const reversalDate = getCurrentBusinessDate(now);
+      const reversalEntry = await postReversalLedgerEntryTx(tx, {
+        sourceType: "PROJECT_PAYMENT",
+        sourceId: payment.id,
+        reversalDate,
+        voidReason: data.voidReason,
+        recordedByUserId: actor.id,
+      });
+
       await auditWriter(
         {
           actorUserId: actor.id,
@@ -470,9 +550,11 @@ export async function voidProjectPaymentService(
           metadata: buildSafeFinanceAuditMetadata({
             projectCode: project.projectCode,
             paymentCode: payment.paymentCode,
+            ledgerEntryCode: reversalEntry?.entryCode,
             paymentType: payment.paymentType,
             amountPaise: Number(payment.amountPaise),
             paymentDate: payment.paymentDate,
+            reversalDate,
             voidReason: data.voidReason,
           }),
           ipAddress: ctx.ipAddress,
@@ -578,12 +660,23 @@ export async function createProjectExpenseService(
         };
       }
 
+      const accountResolution = await resolveActiveAccountForTransactionTx(tx, {
+        accountPublicId: data.accountPublicId,
+        paymentMethod: data.paymentMethod,
+        actorUserId: actor.id,
+      });
+      if (!accountResolution.ok) {
+        return { ok: false as const, error: accountResolution.error };
+      }
+      const account = accountResolution.account;
+
       const expenseCode = await allocateNextProjectExpenseCode(tx);
 
-      await tx.insert(projectExpenses).values({
+      const insertRes = await tx.insert(projectExpenses).values({
         publicId,
         expenseCode,
         projectId: project.id,
+        accountId: account.id,
         category: data.category,
         amountPaise,
         expenseDate: data.expenseDate,
@@ -594,6 +687,26 @@ export async function createProjectExpenseService(
         notes: data.notes,
         receiptUrl: data.receiptUrl,
         receiptPublicId: data.receiptPublicId,
+        recordedByUserId: actor.id,
+      });
+      const expenseId = getInsertId(insertRes);
+
+      const ledgerEntry = await postLedgerEntryTx(tx, {
+        accountId: account.id,
+        entryDate: data.expenseDate,
+        direction: "OUTFLOW",
+        amountPaise,
+        sourceType: "PROJECT_EXPENSE",
+        sourceId: expenseId,
+        sourcePublicId: publicId,
+        sourceCode: expenseCode,
+        entryRole: "PRIMARY",
+        projectId: project.id,
+        category: data.category,
+        description: `${project.projectCode} · ${data.description}`,
+        counterpartyName: data.vendorName,
+        paymentMethod: data.paymentMethod,
+        referenceNumber: data.referenceNumber,
         recordedByUserId: actor.id,
       });
 
@@ -609,6 +722,9 @@ export async function createProjectExpenseService(
           metadata: buildSafeFinanceAuditMetadata({
             projectCode: project.projectCode,
             expenseCode,
+            ledgerEntryCode: ledgerEntry.entryCode,
+            accountCode: account.accountCode,
+            accountName: account.name,
             category: data.category,
             paymentMethod: data.paymentMethod,
             amountPaise,
@@ -753,6 +869,15 @@ export async function voidProjectExpenseService(
         };
       }
 
+      const reversalDate = getCurrentBusinessDate(now);
+      const reversalEntry = await postReversalLedgerEntryTx(tx, {
+        sourceType: "PROJECT_EXPENSE",
+        sourceId: expense.id,
+        reversalDate,
+        voidReason: data.voidReason,
+        recordedByUserId: actor.id,
+      });
+
       await auditWriter(
         {
           actorUserId: actor.id,
@@ -765,9 +890,11 @@ export async function voidProjectExpenseService(
           metadata: buildSafeFinanceAuditMetadata({
             projectCode: project.projectCode,
             expenseCode: expense.expenseCode,
+            ledgerEntryCode: reversalEntry?.entryCode,
             category: expense.category,
             amountPaise: Number(expense.amountPaise),
             expenseDate: expense.expenseDate,
+            reversalDate,
             voidReason: data.voidReason,
           }),
           ipAddress: ctx.ipAddress,
@@ -789,4 +916,369 @@ export async function voidProjectExpenseService(
   );
 
   return outcome;
+}
+
+/**
+ * Approved Decision 4 — Records a genuine client refund linked to an active
+ * `project_payments` receipt, preserving the original receipt untouched and
+ * posting a `CLIENT_REFUND` cash outflow to `company_ledger_entries` on the
+ * actual refund date.
+ */
+export async function createProjectPaymentRefundService(
+  actor: ServiceActor,
+  input: unknown,
+  ctx: RequestContext,
+  options?: FinanceServiceOptions,
+): Promise<
+  ServiceResult<{
+    publicId: string;
+    refundCode: string;
+    projectPublicId: string;
+    amountPaise: number;
+  }>
+> {
+  const parsed = createProjectPaymentRefundSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid refund details.",
+      fieldErrors: zodFieldErrors(parsed.error.issues),
+    };
+  }
+
+  const data = parsed.data;
+  let amountPaise: number;
+  try {
+    amountPaise = parseInrToPaise(data.amountInr, { allowZero: false });
+  } catch (error) {
+    const msg =
+      error instanceof Error ? error.message : "Invalid refund amount.";
+    return { ok: false, error: msg, fieldErrors: { amountInr: msg } };
+  }
+
+  const db = getDb();
+  const auditWriter = options?.auditWriterOverride ?? writeAuditLog;
+
+  return runWithSequenceRetry(() => {
+    const publicId = ulid();
+    return db.transaction(async (tx) => {
+      const lockedProjects = await tx
+        .select({
+          id: projects.id,
+          publicId: projects.publicId,
+          projectCode: projects.projectCode,
+          name: projects.name,
+          isArchived: projects.isArchived,
+        })
+        .from(projects)
+        .where(eq(projects.publicId, data.projectPublicId))
+        .for("update");
+
+      const project = lockedProjects[0];
+      if (!project) {
+        return { ok: false as const, error: "Project not found." };
+      }
+      if (project.isArchived) {
+        return {
+          ok: false as const,
+          error:
+            "Archived projects are read-only. Restore the project before recording refunds.",
+        };
+      }
+
+      const lockedPayments = await tx
+        .select({
+          id: projectPayments.id,
+          publicId: projectPayments.publicId,
+          paymentCode: projectPayments.paymentCode,
+          amountPaise: projectPayments.amountPaise,
+          voidedAt: projectPayments.voidedAt,
+        })
+        .from(projectPayments)
+        .where(
+          and(
+            eq(projectPayments.publicId, data.paymentPublicId),
+            eq(projectPayments.projectId, project.id),
+          ),
+        )
+        .for("update");
+
+      const payment = lockedPayments[0];
+      if (!payment) {
+        return {
+          ok: false as const,
+          error: "Original payment record not found for this project.",
+        };
+      }
+      if (payment.voidedAt !== null) {
+        return {
+          ok: false as const,
+          error: `Payment ${payment.paymentCode} is voided and cannot be refunded.`,
+        };
+      }
+
+      const refundedRows = await tx
+        .select({
+          amountPaise: projectPaymentRefunds.amountPaise,
+        })
+        .from(projectPaymentRefunds)
+        .where(
+          and(
+            eq(projectPaymentRefunds.projectPaymentId, payment.id),
+            isNull(projectPaymentRefunds.voidedAt),
+          ),
+        )
+        .for("update");
+
+      let alreadyRefunded = 0n;
+      for (const r of refundedRows) {
+        alreadyRefunded += BigInt(r.amountPaise);
+      }
+      const refundableRemaining = BigInt(payment.amountPaise) - alreadyRefunded;
+      if (BigInt(amountPaise) > refundableRemaining) {
+        return {
+          ok: false as const,
+          error: `Refund exceeds remaining refundable amount on ${payment.paymentCode}.`,
+          fieldErrors: {
+            amountInr: `Refund cannot exceed the remaining refundable balance on ${payment.paymentCode}.`,
+          },
+        };
+      }
+
+      const accountResolution = await resolveActiveAccountForTransactionTx(tx, {
+        accountPublicId: data.accountPublicId,
+        paymentMethod: data.paymentMethod,
+        actorUserId: actor.id,
+      });
+      if (!accountResolution.ok) {
+        return { ok: false as const, error: accountResolution.error };
+      }
+      const account = accountResolution.account;
+
+      const refundCode = await allocateNextProjectRefundCode(tx);
+      const insertRes = await tx.insert(projectPaymentRefunds).values({
+        publicId,
+        refundCode,
+        projectId: project.id,
+        projectPaymentId: payment.id,
+        accountId: account.id,
+        amountPaise,
+        refundDate: data.refundDate,
+        paymentMethod: data.paymentMethod,
+        referenceNumber: data.referenceNumber,
+        reason: data.reason,
+        notes: data.notes,
+        recordedByUserId: actor.id,
+      });
+      const refundId = getInsertId(insertRes);
+
+      const ledgerEntry = await postLedgerEntryTx(tx, {
+        accountId: account.id,
+        entryDate: data.refundDate,
+        direction: "OUTFLOW",
+        amountPaise,
+        sourceType: "CLIENT_REFUND",
+        sourceId: refundId,
+        sourcePublicId: publicId,
+        sourceCode: refundCode,
+        entryRole: "PRIMARY",
+        projectId: project.id,
+        category: "Client Refund",
+        description: `Client refund (${payment.paymentCode}) · ${project.projectCode}: ${data.reason}`,
+        counterpartyName: project.name,
+        paymentMethod: data.paymentMethod,
+        referenceNumber: data.referenceNumber,
+        reason: data.reason,
+        recordedByUserId: actor.id,
+      });
+
+      await auditWriter(
+        {
+          actorUserId: actor.id,
+          actorUsername: actor.username,
+          actorRole: actor.role,
+          action: AUDIT_ACTIONS.PROJECT_REFUND_CREATED,
+          entityType: "PROJECT_REFUND",
+          entityId: publicId,
+          projectPublicId: project.publicId,
+          metadata: buildSafeFinanceAuditMetadata({
+            projectCode: project.projectCode,
+            paymentCode: payment.paymentCode,
+            refundCode,
+            ledgerEntryCode: ledgerEntry.entryCode,
+            accountCode: account.accountCode,
+            accountName: account.name,
+            paymentMethod: data.paymentMethod,
+            amountPaise,
+            refundDate: data.refundDate,
+            reason: data.reason,
+            hasReference: Boolean(data.referenceNumber),
+            hasNotes: Boolean(data.notes),
+          }),
+          ipAddress: ctx.ipAddress,
+          userAgent: ctx.userAgent,
+        },
+        tx,
+      );
+
+      return {
+        ok: true as const,
+        message: `Client refund ${refundCode} recorded against ${payment.paymentCode}.`,
+        data: {
+          publicId,
+          refundCode,
+          projectPublicId: project.publicId,
+          amountPaise,
+        },
+      };
+    });
+  });
+}
+
+/**
+ * Transactionally voids an erroneous client refund record and posts a compensating
+ * INFLOW reversal to `company_ledger_entries` on the IST void date.
+ */
+export async function voidProjectPaymentRefundService(
+  actor: ServiceActor,
+  input: unknown,
+  ctx: RequestContext,
+  options?: FinanceServiceOptions,
+): Promise<
+  ServiceResult<{
+    publicId: string;
+    refundCode: string;
+    projectPublicId: string;
+  }>
+> {
+  const parsed = voidProjectPaymentRefundSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid void request.",
+      fieldErrors: zodFieldErrors(parsed.error.issues),
+    };
+  }
+
+  const data = parsed.data;
+  const db = getDb();
+  const auditWriter = options?.auditWriterOverride ?? writeAuditLog;
+  const now = options?.now ?? new Date();
+
+  return runWithSequenceRetry(() =>
+    db.transaction(async (tx) => {
+      const lockedProjects = await tx
+        .select({
+          id: projects.id,
+          publicId: projects.publicId,
+          projectCode: projects.projectCode,
+          isArchived: projects.isArchived,
+        })
+        .from(projects)
+        .where(eq(projects.publicId, data.projectPublicId))
+        .for("update");
+
+      const project = lockedProjects[0];
+      if (!project) {
+        return { ok: false as const, error: "Project not found." };
+      }
+      if (project.isArchived) {
+        return {
+          ok: false as const,
+          error:
+            "Archived projects are read-only. Restore the project before voiding refunds.",
+        };
+      }
+
+      const lockedRefunds = await tx
+        .select()
+        .from(projectPaymentRefunds)
+        .where(
+          and(
+            eq(projectPaymentRefunds.publicId, data.refundPublicId),
+            eq(projectPaymentRefunds.projectId, project.id),
+          ),
+        )
+        .for("update");
+
+      const refund = lockedRefunds[0];
+      if (!refund) {
+        return {
+          ok: false as const,
+          error: "Refund record not found for this project.",
+        };
+      }
+      if (refund.voidedAt !== null) {
+        return {
+          ok: false as const,
+          error: `Refund ${refund.refundCode} has already been voided.`,
+        };
+      }
+
+      const updateRes = await tx
+        .update(projectPaymentRefunds)
+        .set({
+          voidedAt: now,
+          voidedByUserId: actor.id,
+          voidReason: data.voidReason,
+        })
+        .where(
+          and(
+            eq(projectPaymentRefunds.id, refund.id),
+            eq(projectPaymentRefunds.projectId, project.id),
+            isNull(projectPaymentRefunds.voidedAt),
+          ),
+        );
+
+      if (getAffectedRows(updateRes) !== 1) {
+        return {
+          ok: false as const,
+          error: `Refund ${refund.refundCode} has already been voided.`,
+        };
+      }
+
+      const reversalDate = getCurrentBusinessDate(now);
+      const reversalEntry = await postReversalLedgerEntryTx(tx, {
+        sourceType: "CLIENT_REFUND",
+        sourceId: refund.id,
+        reversalDate,
+        voidReason: data.voidReason,
+        recordedByUserId: actor.id,
+      });
+
+      await auditWriter(
+        {
+          actorUserId: actor.id,
+          actorUsername: actor.username,
+          actorRole: actor.role,
+          action: AUDIT_ACTIONS.PROJECT_REFUND_VOIDED,
+          entityType: "PROJECT_REFUND",
+          entityId: refund.publicId,
+          projectPublicId: project.publicId,
+          metadata: buildSafeFinanceAuditMetadata({
+            projectCode: project.projectCode,
+            refundCode: refund.refundCode,
+            ledgerEntryCode: reversalEntry?.entryCode,
+            amountPaise: Number(refund.amountPaise),
+            refundDate: refund.refundDate,
+            reversalDate,
+            voidReason: data.voidReason,
+          }),
+          ipAddress: ctx.ipAddress,
+          userAgent: ctx.userAgent,
+        },
+        tx,
+      );
+
+      return {
+        ok: true as const,
+        message: `Refund ${refund.refundCode} voided. Project and cash register totals recalculated.`,
+        data: {
+          publicId: refund.publicId,
+          refundCode: refund.refundCode,
+          projectPublicId: project.publicId,
+        },
+      };
+    }),
+  );
 }

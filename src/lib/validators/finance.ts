@@ -143,6 +143,11 @@ function validateReceiptPair(
   }
 }
 
+const optionalAccountPublicIdSchema = z.preprocess(
+  emptyToNull,
+  z.string().length(26, "Invalid account identifier.").nullable(),
+);
+
 export const updateProjectContractSchema = z.object({
   projectPublicId: z.string().length(26, "Invalid project identifier."),
   contractAmountInr: inrNonNegativeAmountSchema,
@@ -159,6 +164,7 @@ export const createProjectPaymentSchema = z
     paymentMethod: z.enum(PAYMENT_METHODS, {
       message: "Select a valid payment method.",
     }),
+    accountPublicId: optionalAccountPublicIdSchema.optional().default(null),
     referenceNumber: optionalText(120, "Reference number").optional().default(null),
     description: optionalText(500, "Description").optional().default(null),
     notes: optionalText(5000, "Notes").optional().default(null),
@@ -179,6 +185,30 @@ export const voidProjectPaymentSchema = z.object({
   voidReason: voidReasonSchema,
 });
 
+export const createProjectPaymentRefundSchema = z.object({
+  projectPublicId: z.string().length(26, "Invalid project identifier."),
+  paymentPublicId: z.string().length(26, "Invalid payment identifier."),
+  amountInr: inrPositiveAmountSchema,
+  refundDate: requiredCalendarDate("Refund date"),
+  paymentMethod: z.enum(PAYMENT_METHODS, {
+    message: "Select a valid refund payment method.",
+  }),
+  accountPublicId: optionalAccountPublicIdSchema.optional().default(null),
+  referenceNumber: optionalText(120, "Reference number").optional().default(null),
+  reason: z
+    .string()
+    .trim()
+    .min(5, "Refund reason must be at least 5 characters.")
+    .max(500, "Refund reason must be at most 500 characters."),
+  notes: optionalText(5000, "Notes").optional().default(null),
+});
+
+export const voidProjectPaymentRefundSchema = z.object({
+  projectPublicId: z.string().length(26, "Invalid project identifier."),
+  refundPublicId: z.string().length(26, "Invalid refund identifier."),
+  voidReason: voidReasonSchema,
+});
+
 export const createProjectExpenseSchema = z
   .object({
     projectPublicId: z.string().length(26, "Invalid project identifier."),
@@ -196,6 +226,7 @@ export const createProjectExpenseSchema = z
       .max(500, "Expense description must be at most 500 characters."),
     vendorName: optionalText(160, "Paid to / Vendor").optional().default(null),
     paymentMethod: z.enum(PAYMENT_METHODS).optional().default("UPI"),
+    accountPublicId: optionalAccountPublicIdSchema.optional().default(null),
     referenceNumber: optionalText(120, "Reference number").optional().default(null),
     notes: optionalText(5000, "Notes").optional().default(null),
     receiptUrl: optionalReceiptUrlSchema.optional().default(null),
@@ -229,6 +260,12 @@ export type CreateProjectPaymentInput = z.infer<
   typeof createProjectPaymentSchema
 >;
 export type VoidProjectPaymentInput = z.infer<typeof voidProjectPaymentSchema>;
+export type CreateProjectPaymentRefundInput = z.infer<
+  typeof createProjectPaymentRefundSchema
+>;
+export type VoidProjectPaymentRefundInput = z.infer<
+  typeof voidProjectPaymentRefundSchema
+>;
 export type CreateProjectExpenseInput = z.infer<
   typeof createProjectExpenseSchema
 >;

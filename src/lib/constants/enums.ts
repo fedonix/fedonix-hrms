@@ -56,3 +56,70 @@ export const PAYMENT_METHODS = [
   "OTHER",
 ] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+// Phase 5 — Company Finance, Cash/Bank Accounts, Employees & Salaries
+export const FINANCIAL_ACCOUNT_TYPES = ["BANK", "CASH", "UPI"] as const;
+export type FinancialAccountType = (typeof FINANCIAL_ACCOUNT_TYPES)[number];
+
+export const FINANCIAL_ACCOUNT_STATUSES = ["ACTIVE", "ARCHIVED"] as const;
+export type FinancialAccountStatus = (typeof FINANCIAL_ACCOUNT_STATUSES)[number];
+
+export const LEDGER_ENTRY_DIRECTIONS = ["INFLOW", "OUTFLOW"] as const;
+export type LedgerEntryDirection = (typeof LEDGER_ENTRY_DIRECTIONS)[number];
+
+export const LEDGER_SOURCE_TYPES = [
+  "OPENING_BALANCE",
+  "OPENING_BALANCE_ADJUSTMENT",
+  "PROJECT_PAYMENT",
+  "PROJECT_EXPENSE",
+  "COMPANY_EXPENSE",
+  "OTHER_INCOME",
+  "SALARY_PAYMENT",
+  "ACCOUNT_TRANSFER",
+  "CLIENT_REFUND",
+  "LEDGER_ADJUSTMENT",
+] as const;
+export type LedgerSourceType = (typeof LEDGER_SOURCE_TYPES)[number];
+
+export const LEDGER_ENTRY_ROLES = [
+  "PRIMARY",
+  "REVERSAL",
+  "TRANSFER_OUT",
+  "TRANSFER_IN",
+  "TRANSFER_REVERSAL_IN",
+  "TRANSFER_REVERSAL_OUT",
+] as const;
+export type LedgerEntryRole = (typeof LEDGER_ENTRY_ROLES)[number];
+
+export const OTHER_INCOME_TYPES = [
+  "SERVICE_INCOME",
+  "VENDOR_REFUND",
+  "COMMISSION",
+  "INTEREST",
+  "OTHER_RECEIPT",
+] as const;
+export type OtherIncomeType = (typeof OTHER_INCOME_TYPES)[number];
+
+export const EMPLOYEE_STATUSES = [
+  "ACTIVE",
+  "ON_LEAVE",
+  "INACTIVE",
+  "EXITED",
+] as const;
+export type EmployeeStatus = (typeof EMPLOYEE_STATUSES)[number];
+
+export const SALARY_PAYMENT_KINDS = [
+  "REGULAR",
+  "PARTIAL",
+  "ADVANCE",
+  "BONUS",
+  "ADJUSTMENT",
+] as const;
+export type SalaryPaymentKind = (typeof SALARY_PAYMENT_KINDS)[number];
+
+export const SALARY_PERIOD_STATUSES = [
+  "UNPAID",
+  "PARTIALLY_PAID",
+  "PAID",
+] as const;
+export type SalaryPeriodStatus = (typeof SALARY_PERIOD_STATUSES)[number];

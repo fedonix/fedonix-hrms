@@ -4,6 +4,7 @@ import {
   boolean,
   char,
   date,
+  foreignKey,
   index,
   int,
   json,
@@ -12,8 +13,10 @@ import {
   smallint,
   text,
   timestamp,
+  tinyint,
   uniqueIndex,
   varchar,
+  type AnyMySqlColumn,
 } from "drizzle-orm/mysql-core";
 
 import {
@@ -22,9 +25,17 @@ import {
   CREDENTIAL_FIELD_SCOPES,
   CREDENTIAL_FIELD_TYPES,
   CREDENTIAL_STATUSES,
+  EMPLOYEE_STATUSES,
+  FINANCIAL_ACCOUNT_STATUSES,
+  FINANCIAL_ACCOUNT_TYPES,
+  LEDGER_ENTRY_DIRECTIONS,
+  LEDGER_ENTRY_ROLES,
+  LEDGER_SOURCE_TYPES,
+  OTHER_INCOME_TYPES,
   PAYMENT_METHODS,
   PAYMENT_TYPES,
   PROJECT_STATUSES,
+  SALARY_PAYMENT_KINDS,
   USER_ROLES,
 } from "@/lib/constants/enums";
 
@@ -34,18 +45,36 @@ export {
   CREDENTIAL_FIELD_SCOPES,
   CREDENTIAL_FIELD_TYPES,
   CREDENTIAL_STATUSES,
+  EMPLOYEE_STATUSES,
+  FINANCIAL_ACCOUNT_STATUSES,
+  FINANCIAL_ACCOUNT_TYPES,
+  LEDGER_ENTRY_DIRECTIONS,
+  LEDGER_ENTRY_ROLES,
+  LEDGER_SOURCE_TYPES,
+  OTHER_INCOME_TYPES,
   PAYMENT_METHODS,
   PAYMENT_TYPES,
   PROJECT_STATUSES,
+  SALARY_PAYMENT_KINDS,
+  SALARY_PERIOD_STATUSES,
   USER_ROLES,
   type ClientStatus,
   type ClientType,
   type CredentialFieldScope,
   type CredentialFieldType,
   type CredentialStatus,
+  type EmployeeStatus,
+  type FinancialAccountStatus,
+  type FinancialAccountType,
+  type LedgerEntryDirection,
+  type LedgerEntryRole,
+  type LedgerSourceType,
+  type OtherIncomeType,
   type PaymentMethod,
   type PaymentType,
   type ProjectStatus,
+  type SalaryPaymentKind,
+  type SalaryPeriodStatus,
   type UserRole,
 } from "@/lib/constants/enums";
 
@@ -510,7 +539,57 @@ export const credentialFields = mysqlTable(
 );
 
 /**
- * 11. project_payments
+ * 11. financial_accounts
+ * Company cash, bank, and UPI business accounts. Two default accounts
+ * (Primary Bank Account + Company Cash Drawer) are bootstrapped idempotently.
+ */
+export const financialAccounts = mysqlTable(
+  "financial_accounts",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    accountCode: varchar("account_code", { length: 24 }).notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    accountType: mysqlEnum("account_type", FINANCIAL_ACCOUNT_TYPES).notNull(),
+    institutionName: varchar("institution_name", { length: 120 }),
+    accountMask: varchar("account_mask", { length: 32 }),
+    isDefaultCash: boolean("is_default_cash").notNull().default(false),
+    isDefaultBank: boolean("is_default_bank").notNull().default(false),
+    status: mysqlEnum("status", FINANCIAL_ACCOUNT_STATUSES)
+      .notNull()
+      .default("ACTIVE"),
+    notes: text("notes"),
+    createdByUserId: bigint("created_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    updatedByUserId: bigint("updated_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    archivedAt: timestamp("archived_at", { mode: "date" }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .onUpdateNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_financial_accounts_public_id").on(table.publicId),
+    uniqueIndex("uq_financial_accounts_code").on(table.accountCode),
+    index("idx_financial_accounts_type_status").on(
+      table.accountType,
+      table.status,
+    ),
+  ],
+);
+
+/**
+ * 12. project_payments
  * Append-only client payment receipt ledger linked to projects.
  * Amounts are stored in signed BIGINT integer paise (strictly > 0 server-enforced).
  * Permanent deletion is prohibited; corrections happen via transactional voiding.
@@ -526,6 +605,10 @@ export const projectPayments = mysqlTable(
     projectId: bigint("project_id", { mode: "number", unsigned: true })
       .notNull()
       .references(() => projects.id, { onDelete: "restrict" }),
+    accountId: bigint("account_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => financialAccounts.id, { onDelete: "restrict" }),
     paymentType: mysqlEnum("payment_type", PAYMENT_TYPES).notNull(),
     amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
     paymentDate: date("payment_date", { mode: "string" }).notNull(),
@@ -562,13 +645,17 @@ export const projectPayments = mysqlTable(
       table.projectId,
       table.createdAt,
     ),
+    index("idx_proj_payments_account_date").on(
+      table.accountId,
+      table.paymentDate,
+    ),
   ],
 );
 
 /**
- * 12. project_expenses
+ * 13. project_expenses
  * Append-only direct project-specific expense ledger linked to projects.
- * Strictly isolated from future Phase 5 company operating expenses and salaries.
+ * Strictly isolated from company operating expenses and salaries.
  */
 export const projectExpenses = mysqlTable(
   "project_expenses",
@@ -581,6 +668,10 @@ export const projectExpenses = mysqlTable(
     projectId: bigint("project_id", { mode: "number", unsigned: true })
       .notNull()
       .references(() => projects.id, { onDelete: "restrict" }),
+    accountId: bigint("account_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => financialAccounts.id, { onDelete: "restrict" }),
     category: varchar("category", { length: 80 }).notNull(),
     amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
     expenseDate: date("expense_date", { mode: "string" }).notNull(),
@@ -625,6 +716,570 @@ export const projectExpenses = mysqlTable(
       table.projectId,
       table.createdAt,
     ),
+    index("idx_proj_expenses_account_date").on(
+      table.accountId,
+      table.expenseDate,
+    ),
+  ],
+);
+
+/**
+ * 14. project_payment_refunds
+ * Append-only genuine client refund ledger linked to the original project_payments
+ * row (Decision 4). Distinct from voiding an erroneous payment entry.
+ */
+export const projectPaymentRefunds = mysqlTable(
+  "project_payment_refunds",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    refundCode: varchar("refund_code", { length: 24 }).notNull(),
+    projectId: bigint("project_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    projectPaymentId: bigint("project_payment_id", {
+      mode: "number",
+      unsigned: true,
+    }).notNull(),
+    accountId: bigint("account_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => financialAccounts.id, { onDelete: "restrict" }),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    refundDate: date("refund_date", { mode: "string" }).notNull(),
+    paymentMethod: mysqlEnum("payment_method", PAYMENT_METHODS).notNull(),
+    referenceNumber: varchar("reference_number", { length: 120 }),
+    reason: varchar("reason", { length: 500 }).notNull(),
+    notes: text("notes"),
+    recordedByUserId: bigint("recorded_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidedAt: timestamp("voided_at", { mode: "date" }),
+    voidedByUserId: bigint("voided_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidReason: varchar("void_reason", { length: 500 }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    foreignKey({
+      name: "fk_proj_refund_payment",
+      columns: [table.projectPaymentId],
+      foreignColumns: [projectPayments.id],
+    }).onDelete("restrict"),
+    uniqueIndex("uq_proj_pay_refunds_public_id").on(table.publicId),
+    uniqueIndex("uq_proj_pay_refunds_code").on(table.refundCode),
+    index("idx_proj_pay_refunds_project_void_date").on(
+      table.projectId,
+      table.voidedAt,
+      table.refundDate,
+    ),
+    index("idx_proj_pay_refunds_payment_void").on(
+      table.projectPaymentId,
+      table.voidedAt,
+    ),
+    index("idx_proj_pay_refunds_date_void").on(
+      table.refundDate,
+      table.voidedAt,
+    ),
+  ],
+);
+
+/**
+ * 15. company_ledger_entries
+ * One authoritative, strictly append-only company cash & bank register.
+ * Enforces database-level anti-double-counting via UNIQUE(source_type, source_id, entry_role).
+ * `account_id` is nullable ONLY for pre-Phase-5 historical Phase 4 rows awaiting reconciliation;
+ * all new transactions resolve to an active financial account.
+ */
+export const companyLedgerEntries = mysqlTable(
+  "company_ledger_entries",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    entryCode: varchar("entry_code", { length: 24 }).notNull(),
+    accountId: bigint("account_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => financialAccounts.id, { onDelete: "restrict" }),
+    entryDate: date("entry_date", { mode: "string" }).notNull(),
+    direction: mysqlEnum("direction", LEDGER_ENTRY_DIRECTIONS).notNull(),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    signedAmountPaise: bigint("signed_amount_paise", {
+      mode: "number",
+    }).notNull(),
+    sourceType: mysqlEnum("source_type", LEDGER_SOURCE_TYPES).notNull(),
+    sourceId: bigint("source_id", { mode: "number", unsigned: true }),
+    sourcePublicId: char("source_public_id", { length: 26 }),
+    sourceCode: varchar("source_code", { length: 24 }),
+    entryRole: mysqlEnum("entry_role", LEDGER_ENTRY_ROLES)
+      .notNull()
+      .default("PRIMARY"),
+    reversesEntryId: bigint("reverses_entry_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    projectId: bigint("project_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => projects.id, { onDelete: "restrict" }),
+    category: varchar("category", { length: 80 }),
+    description: varchar("description", { length: 500 }).notNull(),
+    counterpartyName: varchar("counterparty_name", { length: 160 }),
+    paymentMethod: mysqlEnum("payment_method", PAYMENT_METHODS),
+    referenceNumber: varchar("reference_number", { length: 120 }),
+    reason: varchar("reason", { length: 500 }),
+    recordedByUserId: bigint("recorded_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    foreignKey({
+      name: "fk_ledger_reverses_entry",
+      columns: [table.reversesEntryId],
+      foreignColumns: [table.id as AnyMySqlColumn],
+    }).onDelete("restrict"),
+    uniqueIndex("uq_company_ledger_public_id").on(table.publicId),
+    uniqueIndex("uq_company_ledger_code").on(table.entryCode),
+    uniqueIndex("uq_company_ledger_source_entry").on(
+      table.sourceType,
+      table.sourceId,
+      table.entryRole,
+    ),
+    index("idx_company_ledger_account_date").on(
+      table.accountId,
+      table.entryDate,
+      table.id,
+    ),
+    index("idx_company_ledger_date_source").on(
+      table.entryDate,
+      table.sourceType,
+      table.entryRole,
+    ),
+    index("idx_company_ledger_reverses").on(table.reversesEntryId),
+    index("idx_company_ledger_project").on(table.projectId, table.entryDate),
+  ],
+);
+
+/**
+ * 16. company_expenses
+ * Append-only company operating expenses (rent, electricity, internet, software, etc.).
+ * Strictly separate from project_expenses and salary_payments.
+ */
+export const companyExpenses = mysqlTable(
+  "company_expenses",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    expenseCode: varchar("expense_code", { length: 24 }).notNull(),
+    category: varchar("category", { length: 80 }).notNull(),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    expenseDate: date("expense_date", { mode: "string" }).notNull(),
+    description: varchar("description", { length: 500 }).notNull(),
+    vendorName: varchar("vendor_name", { length: 160 }),
+    paymentMethod: mysqlEnum("payment_method", PAYMENT_METHODS).notNull(),
+    accountId: bigint("account_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => financialAccounts.id, { onDelete: "restrict" }),
+    referenceNumber: varchar("reference_number", { length: 120 }),
+    notes: text("notes"),
+    receiptUrl: varchar("receipt_url", { length: 512 }),
+    receiptPublicId: varchar("receipt_public_id", { length: 255 }),
+    recordedByUserId: bigint("recorded_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidedAt: timestamp("voided_at", { mode: "date" }),
+    voidedByUserId: bigint("voided_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidReason: varchar("void_reason", { length: 500 }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex("uq_company_expenses_public_id").on(table.publicId),
+    uniqueIndex("uq_company_expenses_code").on(table.expenseCode),
+    index("idx_company_expenses_date_void").on(
+      table.expenseDate,
+      table.voidedAt,
+    ),
+    index("idx_company_expenses_cat_date").on(
+      table.category,
+      table.expenseDate,
+      table.voidedAt,
+    ),
+    index("idx_company_expenses_account_date").on(
+      table.accountId,
+      table.expenseDate,
+    ),
+  ],
+);
+
+/**
+ * 17. company_other_incomes
+ * Append-only non-project company receipts (non-project services, vendor refunds,
+ * bank interest, commissions). Client project receipts must NEVER be entered here.
+ */
+export const companyOtherIncomes = mysqlTable(
+  "company_other_incomes",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    incomeCode: varchar("income_code", { length: 24 }).notNull(),
+    incomeType: mysqlEnum("income_type", OTHER_INCOME_TYPES).notNull(),
+    category: varchar("category", { length: 80 }).notNull(),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    receiptDate: date("receipt_date", { mode: "string" }).notNull(),
+    description: varchar("description", { length: 500 }).notNull(),
+    payerName: varchar("payer_name", { length: 160 }),
+    paymentMethod: mysqlEnum("payment_method", PAYMENT_METHODS).notNull(),
+    accountId: bigint("account_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => financialAccounts.id, { onDelete: "restrict" }),
+    referenceNumber: varchar("reference_number", { length: 120 }),
+    notes: text("notes"),
+    receiptUrl: varchar("receipt_url", { length: 512 }),
+    receiptPublicId: varchar("receipt_public_id", { length: 255 }),
+    recordedByUserId: bigint("recorded_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidedAt: timestamp("voided_at", { mode: "date" }),
+    voidedByUserId: bigint("voided_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidReason: varchar("void_reason", { length: 500 }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex("uq_company_other_incomes_public_id").on(table.publicId),
+    uniqueIndex("uq_company_other_incomes_code").on(table.incomeCode),
+    index("idx_company_other_incomes_date_void").on(
+      table.receiptDate,
+      table.voidedAt,
+    ),
+    index("idx_company_other_incomes_type_date").on(
+      table.incomeType,
+      table.receiptDate,
+      table.voidedAt,
+    ),
+    index("idx_company_other_incomes_account_date").on(
+      table.accountId,
+      table.receiptDate,
+    ),
+  ],
+);
+
+/**
+ * 18. account_transfers
+ * Internal cash/bank transfers creating two balanced company_ledger_entries legs
+ * (TRANSFER_OUT + TRANSFER_IN) with zero net consolidated cash impact.
+ */
+export const accountTransfers = mysqlTable(
+  "account_transfers",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    transferCode: varchar("transfer_code", { length: 24 }).notNull(),
+    fromAccountId: bigint("from_account_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => financialAccounts.id, { onDelete: "restrict" }),
+    toAccountId: bigint("to_account_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => financialAccounts.id, { onDelete: "restrict" }),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    transferDate: date("transfer_date", { mode: "string" }).notNull(),
+    referenceNumber: varchar("reference_number", { length: 120 }),
+    description: varchar("description", { length: 500 }).notNull(),
+    notes: text("notes"),
+    recordedByUserId: bigint("recorded_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidedAt: timestamp("voided_at", { mode: "date" }),
+    voidedByUserId: bigint("voided_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidReason: varchar("void_reason", { length: 500 }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex("uq_account_transfers_public_id").on(table.publicId),
+    uniqueIndex("uq_account_transfers_code").on(table.transferCode),
+    index("idx_account_transfers_date_void").on(
+      table.transferDate,
+      table.voidedAt,
+    ),
+    index("idx_account_transfers_from").on(
+      table.fromAccountId,
+      table.transferDate,
+    ),
+    index("idx_account_transfers_to").on(table.toAccountId, table.transferDate),
+  ],
+);
+
+/**
+ * 19. employees
+ * Decoupled staff directory supporting both linked login accounts and
+ * staff without application logins. Salary history lives in employee_salary_revisions.
+ */
+export const employees = mysqlTable(
+  "employees",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    employeeCode: varchar("employee_code", { length: 24 }).notNull(),
+    linkedUserId: bigint("linked_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    fullName: varchar("full_name", { length: 120 }).notNull(),
+    designation: varchar("designation", { length: 100 }).notNull(),
+    department: varchar("department", { length: 80 }),
+    email: varchar("email", { length: 191 }),
+    phone: varchar("phone", { length: 32 }),
+    whatsappNumber: varchar("whatsapp_number", { length: 32 }),
+    address: text("address"),
+    employmentStatus: mysqlEnum("employment_status", EMPLOYEE_STATUSES)
+      .notNull()
+      .default("ACTIVE"),
+    joiningDate: date("joining_date", { mode: "string" }).notNull(),
+    exitDate: date("exit_date", { mode: "string" }),
+    notes: text("notes"),
+    createdByUserId: bigint("created_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    updatedByUserId: bigint("updated_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .onUpdateNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_employees_public_id").on(table.publicId),
+    uniqueIndex("uq_employees_code").on(table.employeeCode),
+    uniqueIndex("uq_employees_linked_user").on(table.linkedUserId),
+    index("idx_employees_status_name").on(
+      table.employmentStatus,
+      table.fullName,
+    ),
+  ],
+);
+
+/**
+ * 20. employee_salary_revisions
+ * Immutable effective-dated monthly salary history. Historical amounts are never overwritten.
+ * Per Decision 5, salary revisions take effect from the 1st of a month (mid-month dates
+ * take effect from the following month; no automatic pro-rata calculation).
+ */
+export const employeeSalaryRevisions = mysqlTable(
+  "employee_salary_revisions",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    employeeId: bigint("employee_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => employees.id, { onDelete: "restrict" }),
+    monthlySalaryPaise: bigint("monthly_salary_paise", {
+      mode: "number",
+    }).notNull(),
+    effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
+    effectiveTo: date("effective_to", { mode: "string" }),
+    revisionReason: varchar("revision_reason", { length: 300 }).notNull(),
+    recordedByUserId: bigint("recorded_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex("uq_emp_sal_rev_public_id").on(table.publicId),
+    uniqueIndex("uq_emp_sal_rev_emp_from").on(
+      table.employeeId,
+      table.effectiveFrom,
+    ),
+    index("idx_emp_sal_rev_emp_range").on(
+      table.employeeId,
+      table.effectiveFrom,
+      table.effectiveTo,
+    ),
+  ],
+);
+
+/**
+ * 21. salary_periods
+ * Monthly salary accrual / payroll liability per employee.
+ * Strictly accrual-only: creating or editing a period never creates a cash outflow.
+ */
+export const salaryPeriods = mysqlTable(
+  "salary_periods",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    periodCode: varchar("period_code", { length: 24 }).notNull(),
+    employeeId: bigint("employee_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => employees.id, { onDelete: "restrict" }),
+    salaryYear: smallint("salary_year", { unsigned: true }).notNull(),
+    salaryMonth: tinyint("salary_month", { unsigned: true }).notNull(),
+    periodKey: char("period_key", { length: 7 }).notNull(),
+    salaryRevisionId: bigint("salary_revision_id", {
+      mode: "number",
+      unsigned: true,
+    }),
+    baseRevisionSalaryPaise: bigint("base_revision_salary_paise", {
+      mode: "number",
+    }).notNull(),
+    grossSalaryPaise: bigint("gross_salary_paise", {
+      mode: "number",
+    }).notNull(),
+    grossAdjustmentReason: varchar("gross_adjustment_reason", { length: 300 }),
+    deductionsPaise: bigint("deductions_paise", { mode: "number" })
+      .notNull()
+      .default(0),
+    deductionReason: varchar("deduction_reason", { length: 300 }),
+    netPayablePaise: bigint("net_payable_paise", { mode: "number" }).notNull(),
+    notes: text("notes"),
+    recordedByUserId: bigint("recorded_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    updatedByUserId: bigint("updated_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .onUpdateNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "fk_salary_period_revision",
+      columns: [table.salaryRevisionId],
+      foreignColumns: [employeeSalaryRevisions.id],
+    }).onDelete("restrict"),
+    uniqueIndex("uq_salary_periods_public_id").on(table.publicId),
+    uniqueIndex("uq_salary_periods_code").on(table.periodCode),
+    uniqueIndex("uq_salary_periods_emp_period").on(
+      table.employeeId,
+      table.periodKey,
+    ),
+    index("idx_salary_periods_period_key").on(
+      table.periodKey,
+      table.employeeId,
+    ),
+  ],
+);
+
+/**
+ * 22. salary_payments
+ * Append-only actual salary cash disbursement ledger.
+ * Synchronizes 1:1 with company_ledger_entries (never duplicated into company_expenses).
+ */
+export const salaryPayments = mysqlTable(
+  "salary_payments",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    paymentCode: varchar("payment_code", { length: 24 }).notNull(),
+    employeeId: bigint("employee_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => employees.id, { onDelete: "restrict" }),
+    salaryPeriodId: bigint("salary_period_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => salaryPeriods.id, { onDelete: "restrict" }),
+    salaryYear: smallint("salary_year", { unsigned: true }).notNull(),
+    salaryMonth: tinyint("salary_month", { unsigned: true }).notNull(),
+    periodKey: char("period_key", { length: 7 }).notNull(),
+    paymentKind: mysqlEnum("payment_kind", SALARY_PAYMENT_KINDS).notNull(),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    paymentDate: date("payment_date", { mode: "string" }).notNull(),
+    paymentMethod: mysqlEnum("payment_method", PAYMENT_METHODS).notNull(),
+    accountId: bigint("account_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => financialAccounts.id, { onDelete: "restrict" }),
+    referenceNumber: varchar("reference_number", { length: 120 }),
+    notes: text("notes"),
+    recordedByUserId: bigint("recorded_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidedAt: timestamp("voided_at", { mode: "date" }),
+    voidedByUserId: bigint("voided_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    voidReason: varchar("void_reason", { length: 500 }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex("uq_salary_payments_public_id").on(table.publicId),
+    uniqueIndex("uq_salary_payments_code").on(table.paymentCode),
+    index("idx_salary_payments_period_void").on(
+      table.salaryPeriodId,
+      table.voidedAt,
+      table.paymentKind,
+    ),
+    index("idx_salary_payments_emp_period_void").on(
+      table.employeeId,
+      table.periodKey,
+      table.voidedAt,
+    ),
+    index("idx_salary_payments_date_void").on(table.paymentDate, table.voidedAt),
+    index("idx_salary_payments_account_date").on(
+      table.accountId,
+      table.paymentDate,
+    ),
   ],
 );
 
@@ -643,7 +1298,33 @@ export type CredentialRecord = typeof credentials.$inferSelect;
 export type NewCredentialRecord = typeof credentials.$inferInsert;
 export type CredentialFieldRecord = typeof credentialFields.$inferSelect;
 export type NewCredentialFieldRecord = typeof credentialFields.$inferInsert;
+export type FinancialAccountRecord = typeof financialAccounts.$inferSelect;
+export type NewFinancialAccountRecord = typeof financialAccounts.$inferInsert;
 export type ProjectPaymentRecord = typeof projectPayments.$inferSelect;
 export type NewProjectPaymentRecord = typeof projectPayments.$inferInsert;
 export type ProjectExpenseRecord = typeof projectExpenses.$inferSelect;
 export type NewProjectExpenseRecord = typeof projectExpenses.$inferInsert;
+export type ProjectPaymentRefundRecord =
+  typeof projectPaymentRefunds.$inferSelect;
+export type NewProjectPaymentRefundRecord =
+  typeof projectPaymentRefunds.$inferInsert;
+export type CompanyLedgerEntryRecord = typeof companyLedgerEntries.$inferSelect;
+export type NewCompanyLedgerEntryRecord =
+  typeof companyLedgerEntries.$inferInsert;
+export type CompanyExpenseRecord = typeof companyExpenses.$inferSelect;
+export type NewCompanyExpenseRecord = typeof companyExpenses.$inferInsert;
+export type CompanyOtherIncomeRecord = typeof companyOtherIncomes.$inferSelect;
+export type NewCompanyOtherIncomeRecord =
+  typeof companyOtherIncomes.$inferInsert;
+export type AccountTransferRecord = typeof accountTransfers.$inferSelect;
+export type NewAccountTransferRecord = typeof accountTransfers.$inferInsert;
+export type EmployeeRecord = typeof employees.$inferSelect;
+export type NewEmployeeRecord = typeof employees.$inferInsert;
+export type EmployeeSalaryRevisionRecord =
+  typeof employeeSalaryRevisions.$inferSelect;
+export type NewEmployeeSalaryRevisionRecord =
+  typeof employeeSalaryRevisions.$inferInsert;
+export type SalaryPeriodRecord = typeof salaryPeriods.$inferSelect;
+export type NewSalaryPeriodRecord = typeof salaryPeriods.$inferInsert;
+export type SalaryPaymentRecord = typeof salaryPayments.$inferSelect;
+export type NewSalaryPaymentRecord = typeof salaryPayments.$inferInsert;

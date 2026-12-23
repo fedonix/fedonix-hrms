@@ -14,13 +14,11 @@ import {
   Users,
 } from "lucide-react";
 import { formatCalendarDate } from "@/lib/dates";
-import { formatPaiseToInr } from "@/lib/validators/auth";
+import { formatPaiseToInr } from "@/lib/money";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { requirePageUser } from "@/server/auth/guards";
-import {
-  getFoundationSystemStatus,
-  getOpeningBalanceSetting,
-} from "@/server/queries/foundation";
+import { getCompanyCashPosition } from "@/server/queries/company-finance";
+import { getFoundationSystemStatus } from "@/server/queries/foundation";
 import { getPhase2DashboardMetrics } from "@/server/queries/projects";
 import { Badge } from "@/components/ui/Badge";
 import {
@@ -36,8 +34,8 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   const user = await requirePageUser();
-  const [openingBalance, status, metrics] = await Promise.all([
-    getOpeningBalanceSetting(),
+  const [cashSummary, status, metrics] = await Promise.all([
+    getCompanyCashPosition(),
     getFoundationSystemStatus(),
     getPhase2DashboardMetrics(),
   ]);
@@ -205,22 +203,28 @@ export default async function DashboardPage() {
 
       {/* Core Foundation Status Strip (Preserved from Phase 1) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-                Opening Cash Balance
-              </span>
-              <Landmark className="h-4 w-4 text-brand-accent" />
-            </div>
-            <p className="mt-3 font-mono text-2xl font-bold tabular-nums text-text-primary">
-              {formatPaiseToInr(openingBalance.amountPaise)}
-            </p>
-            <p className="mt-1.5 text-xs text-text-muted">
-              Effective {openingBalance.effectiveDate} · Not counted as revenue
-            </p>
-          </CardContent>
-        </Card>
+        <Link href="/finance" className="group block">
+          <Card className="h-full transition-colors group-hover:border-brand-primary/50">
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
+                  Consolidated Company Cash
+                </span>
+                <Landmark className="h-4 w-4 text-brand-accent" />
+              </div>
+              <p className="mt-3 font-mono text-2xl font-bold tabular-nums text-text-primary">
+                {formatPaiseToInr(
+                  cashSummary.cashPosition.consolidatedBalancePaise,
+                )}
+              </p>
+              <p className="mt-1.5 text-xs text-text-muted">
+                {cashSummary.hasAnyOpeningBalanceConfigured
+                  ? `Opening baseline ${formatPaiseToInr(cashSummary.cashPosition.openingBalancePaise)} · Cash + Bank`
+                  : "Opening balance not yet configured · Configure in Cash Register"}
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
 
         <Card>
           <CardContent className="p-5">

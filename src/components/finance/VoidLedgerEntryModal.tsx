@@ -8,6 +8,7 @@ import { formatPaiseToInr } from "@/lib/money";
 import {
   voidProjectExpenseAction,
   voidProjectPaymentAction,
+  voidProjectPaymentRefundAction,
 } from "@/server/actions/finance";
 import { Button } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/Input";
@@ -15,7 +16,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Textarea } from "@/components/ui/Textarea";
 
 export interface VoidTargetSummary {
-  kind: "PAYMENT" | "EXPENSE";
+  kind: "PAYMENT" | "EXPENSE" | "REFUND";
   publicId: string;
   code: string;
   label: string;
@@ -43,7 +44,7 @@ export function VoidLedgerEntryModal({
       onClose={onClose}
       title={
         target
-          ? `Void ${target.kind === "PAYMENT" ? "Payment" : "Expense"} · ${target.code}`
+          ? `Void ${target.kind === "PAYMENT" ? "Payment" : target.kind === "REFUND" ? "Client Refund" : "Expense"} · ${target.code}`
           : "Void Ledger Entry"
       }
       description="Ledger records are append-only and cannot be permanently deleted. Voiding excludes this entry from financial totals while preserving full audit history."
@@ -95,11 +96,17 @@ function VoidLedgerEntryFormBody({
               paymentPublicId: target.publicId,
               voidReason: voidReason.trim(),
             })
-          : await voidProjectExpenseAction({
-              projectPublicId,
-              expensePublicId: target.publicId,
-              voidReason: voidReason.trim(),
-            });
+          : target.kind === "REFUND"
+            ? await voidProjectPaymentRefundAction({
+                projectPublicId,
+                refundPublicId: target.publicId,
+                voidReason: voidReason.trim(),
+              })
+            : await voidProjectExpenseAction({
+                projectPublicId,
+                expensePublicId: target.publicId,
+                voidReason: voidReason.trim(),
+              });
 
       if (!res.ok) {
         setError(res.error ?? "Unable to void ledger entry.");

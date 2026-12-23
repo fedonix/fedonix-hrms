@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getCurrentBusinessDate } from "@/lib/dates";
 import { requirePageUser } from "@/server/auth/guards";
+import { listFinancialAccountOptions } from "@/server/queries/company-finance";
 import {
   getProjectFinanceWorkspace,
   listDistinctProjectExpenseCategories,
@@ -17,9 +18,10 @@ export default async function ProjectFinanceTabPage({
   await requirePageUser();
   const { publicId } = await params;
 
-  const [data, categorySuggestions] = await Promise.all([
+  const [data, categorySuggestions, accounts] = await Promise.all([
     getProjectFinanceWorkspace(publicId),
     listDistinctProjectExpenseCategories(),
+    listFinancialAccountOptions({ activeOnly: true }),
   ]);
 
   if (!data) {
@@ -31,6 +33,7 @@ export default async function ProjectFinanceTabPage({
       data={data}
       businessDate={getCurrentBusinessDate()}
       categorySuggestions={categorySuggestions}
+      accounts={accounts}
     />
   );
 }

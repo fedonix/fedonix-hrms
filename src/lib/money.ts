@@ -148,10 +148,19 @@ export interface ProjectFinanceCalculationInput {
   contractAmountPaise: number;
   activePaymentAmountsPaise: readonly number[];
   activeExpenseAmountsPaise: readonly number[];
+  /** Optional Phase 5 actual client refunds linked to this project's payments. */
+  activeRefundAmountsPaise?: readonly number[];
 }
 
 export interface ProjectFinanceSummary {
   contractAmountPaise: number;
+  /** Gross sum of active (non-voided) project payments before client refunds. */
+  grossReceivedPaise: number;
+  /** Sum of active (non-voided) genuine client refunds linked to this project. */
+  totalRefundedPaise: number;
+  /** Net received = grossReceivedPaise - totalRefundedPaise (may be 0 if fully refunded). */
+  netReceivedPaise: number;
+  /** Canonical net received alias (equals grossReceivedPaise when totalRefundedPaise === 0). */
   totalReceivedPaise: number;
   outstandingAmountPaise: number;
   overpaidAmountPaise: number;
@@ -160,6 +169,7 @@ export interface ProjectFinanceSummary {
   projectProfitPaise: number;
   activePaymentCount: number;
   activeExpenseCount: number;
+  activeRefundCount: number;
 }
 
 function assertNonNegativeSafePaise(value: number, label: string): bigint {
@@ -176,6 +186,13 @@ function assertPositiveSafePaise(value: number, label: string): bigint {
   return BigInt(value);
 }
 
+function assertSignedSafePaise(value: number, label: string): bigint {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+    throw new Error(`${label} must be a safe integer in paise.`);
+  }
+  return BigInt(value);
+}
+
 function toSafeNumber(value: bigint, label: string): number {
   const abs = value < 0n ? -value : value;
   if (abs > MAX_SAFE_INTEGER_BIGINT) {
@@ -184,16 +201,66 @@ function toSafeNumber(value: bigint, label: string): number {
   return Number(value);
 }
 
+const STRICT_SIGNED_INR_DELTA_REGEX = /^([+-])?(\d+(?:\.\d{1,2})?)$/;
+
 /**
- * Canonical Phase 4 Project Finance calculations operating strictly on integer paise.
+ * Safely parses a signed INR delta string (e.g., "+5000.00", "-1250.50", "500")
+ * into non-zero signed integer paise using BigInt arithmetic.
+ */
+export function parseSignedInrDeltaToPaise(
+  amountInr: string,
+  options: { maxPaise?: number } = {},
+): number {
+  const { maxPaise = MAX_MONETARY_AMOUNT_PAISE } = options;
+  if (typeof amountInr !== "string") {
+    throw new Error("INR adjustment amount must be a string.");
+  }
+
+  const trimmed = amountInr.trim();
+  const match = STRICT_SIGNED_INR_DELTA_REGEX.exec(trimmed);
+  if (!match) {
+    throw new Error(
+      "Enter a valid non-zero signed INR adjustment (e.g. 5000 or -1500.50) with at most 2 decimal places.",
+    );
+  }
+
+  const sign = match[1] === "-" ? -1n : 1n;
+  const magnitudePaise = BigInt(
+    parseInrToPaise(match[2]!, { allowZero: false, maxPaise }),
+  );
+  return toSafeNumber(sign * magnitudePaise, "Signed INR adjustment");
+}
+
+export function tryParseSignedInrDeltaToPaise(
+  amountInr: string,
+  options: { maxPaise?: number } = {},
+): { ok: true; paise: number } | { ok: false; error: string } {
+  try {
+    return { ok: true, paise: parseSignedInrDeltaToPaise(amountInr, options) };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Invalid signed INR adjustment format.",
+    };
+  }
+}
+
+/**
+ * Canonical Phase 4 + Phase 5 Decision 4 Project Finance calculations operating
+ * strictly on integer paise.
  *
  * Formulas:
  * - Contract Amount = agreed project contract value
- * - Total Received = sum of active (non-voided) project payments
- * - Outstanding Amount = max(0, Contract Amount - Total Received)
+ * - Gross Payments Received = sum of active (non-voided) project payments
+ * - Client Refunds = sum of active (non-voided) actual client refunds
+ * - Net Received = Gross Payments Received - Client Refunds
+ * - Outstanding Amount = max(0, Contract Amount - Net Received)
  * - Project Expenses = sum of active (non-voided) project expenses
- * - Available Project Cash = Total Received - Project Expenses (may be negative)
- * - Project Profit = Contract Amount - Project Expenses (may be negative)
+ * - Available Project Cash = Net Received - Project Expenses (may be negative)
+ * - Project Profit = Contract Amount - Project Expenses (preserved per Decision 4)
  */
 export function calculateProjectFinanceSummary(
   input: ProjectFinanceCalculationInput,
@@ -206,9 +273,15 @@ export function calculateProjectFinanceSummary(
     throw new Error("Contract amount exceeds maximum supported limit.");
   }
 
-  let totalReceived = 0n;
+  let grossReceived = 0n;
   for (const paymentPaise of input.activePaymentAmountsPaise) {
-    totalReceived += assertPositiveSafePaise(paymentPaise, "Payment amount");
+    grossReceived += assertPositiveSafePaise(paymentPaise, "Payment amount");
+  }
+
+  let totalRefunded = 0n;
+  const refundList = input.activeRefundAmountsPaise ?? [];
+  for (const refundPaise of refundList) {
+    totalRefunded += assertPositiveSafePaise(refundPaise, "Refund amount");
   }
 
   let projectExpenses = 0n;
@@ -216,14 +289,20 @@ export function calculateProjectFinanceSummary(
     projectExpenses += assertPositiveSafePaise(expensePaise, "Expense amount");
   }
 
-  const outstanding = contract > totalReceived ? contract - totalReceived : 0n;
-  const overpaid = totalReceived > contract ? totalReceived - contract : 0n;
-  const availableProjectCash = totalReceived - projectExpenses;
+  const netReceived = grossReceived - totalRefunded;
+  const outstanding = contract > netReceived ? contract - netReceived : 0n;
+  const overpaid = netReceived > contract ? netReceived - contract : 0n;
+  const availableProjectCash = netReceived - projectExpenses;
   const projectProfit = contract - projectExpenses;
+
+  const netReceivedNum = toSafeNumber(netReceived, "Net received");
 
   return {
     contractAmountPaise: toSafeNumber(contract, "Contract amount"),
-    totalReceivedPaise: toSafeNumber(totalReceived, "Total received"),
+    grossReceivedPaise: toSafeNumber(grossReceived, "Gross received"),
+    totalRefundedPaise: toSafeNumber(totalRefunded, "Total refunded"),
+    netReceivedPaise: netReceivedNum,
+    totalReceivedPaise: netReceivedNum,
     outstandingAmountPaise: toSafeNumber(outstanding, "Outstanding amount"),
     overpaidAmountPaise: toSafeNumber(overpaid, "Overpaid amount"),
     projectExpensesPaise: toSafeNumber(projectExpenses, "Project expenses"),
@@ -234,6 +313,7 @@ export function calculateProjectFinanceSummary(
     projectProfitPaise: toSafeNumber(projectProfit, "Project profit"),
     activePaymentCount: input.activePaymentAmountsPaise.length,
     activeExpenseCount: input.activeExpenseAmountsPaise.length,
+    activeRefundCount: refundList.length,
   };
 }
 
@@ -243,32 +323,46 @@ export function calculateProjectFinanceSummary(
  */
 export function calculateProjectFinanceFromTotals(input: {
   contractAmountPaise: number;
+  /** Gross active project payments total in paise. */
   totalReceivedPaise: number;
   projectExpensesPaise: number;
+  /** Optional active client refunds total in paise. */
+  totalRefundedPaise?: number;
   activePaymentCount?: number;
   activeExpenseCount?: number;
+  activeRefundCount?: number;
 }): ProjectFinanceSummary {
   const contract = assertNonNegativeSafePaise(
     input.contractAmountPaise,
     "Contract amount",
   );
-  const totalReceived = assertNonNegativeSafePaise(
+  const grossReceived = assertNonNegativeSafePaise(
     input.totalReceivedPaise,
     "Total received",
+  );
+  const totalRefunded = assertNonNegativeSafePaise(
+    input.totalRefundedPaise ?? 0,
+    "Total refunded",
   );
   const projectExpenses = assertNonNegativeSafePaise(
     input.projectExpensesPaise,
     "Project expenses",
   );
 
-  const outstanding = contract > totalReceived ? contract - totalReceived : 0n;
-  const overpaid = totalReceived > contract ? totalReceived - contract : 0n;
-  const availableProjectCash = totalReceived - projectExpenses;
+  const netReceived = grossReceived - totalRefunded;
+  const outstanding = contract > netReceived ? contract - netReceived : 0n;
+  const overpaid = netReceived > contract ? netReceived - contract : 0n;
+  const availableProjectCash = netReceived - projectExpenses;
   const projectProfit = contract - projectExpenses;
+
+  const netReceivedNum = toSafeNumber(netReceived, "Net received");
 
   return {
     contractAmountPaise: toSafeNumber(contract, "Contract amount"),
-    totalReceivedPaise: toSafeNumber(totalReceived, "Total received"),
+    grossReceivedPaise: toSafeNumber(grossReceived, "Gross received"),
+    totalRefundedPaise: toSafeNumber(totalRefunded, "Total refunded"),
+    netReceivedPaise: netReceivedNum,
+    totalReceivedPaise: netReceivedNum,
     outstandingAmountPaise: toSafeNumber(outstanding, "Outstanding amount"),
     overpaidAmountPaise: toSafeNumber(overpaid, "Overpaid amount"),
     projectExpensesPaise: toSafeNumber(projectExpenses, "Project expenses"),
@@ -279,5 +373,267 @@ export function calculateProjectFinanceFromTotals(input: {
     projectProfitPaise: toSafeNumber(projectProfit, "Project profit"),
     activePaymentCount: input.activePaymentCount ?? 0,
     activeExpenseCount: input.activeExpenseCount ?? 0,
+    activeRefundCount: input.activeRefundCount ?? 0,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 5 — Company Finance & Salary Pure Integer-Paise Calculations
+// ---------------------------------------------------------------------------
+
+export interface SalaryPeriodCalculationInput {
+  grossSalaryPaise: number;
+  deductionsPaise: number;
+  /** Active REGULAR, PARTIAL, and ADJUSTMENT payouts linked to this salary period. */
+  paidTowardBaseAmountsPaise: readonly number[];
+  /** Active BONUS payouts linked to this salary period (tracked separately from base payable). */
+  bonusAmountsPaise?: readonly number[];
+}
+
+export interface SalaryPeriodSummary {
+  grossSalaryPaise: number;
+  deductionsPaise: number;
+  netPayablePaise: number;
+  paidTowardBasePaise: number;
+  remainingPayablePaise: number;
+  bonusesPaidPaise: number;
+  totalCashDisbursedPaise: number;
+  status: "UNPAID" | "PARTIALLY_PAID" | "PAID";
+}
+
+/**
+ * Pure integer-paise salary period summary separating accrual (netPayable)
+ * from actual cash disbursement (paidTowardBase) and remaining liability.
+ */
+export function calculateSalaryPeriodSummary(
+  input: SalaryPeriodCalculationInput,
+): SalaryPeriodSummary {
+  const gross = assertNonNegativeSafePaise(
+    input.grossSalaryPaise,
+    "Gross salary",
+  );
+  const deductions = assertNonNegativeSafePaise(
+    input.deductionsPaise,
+    "Deductions",
+  );
+  if (deductions > gross) {
+    throw new Error("Deductions cannot exceed gross salary.");
+  }
+
+  const netPayable = gross - deductions;
+
+  let paidTowardBase = 0n;
+  for (const amt of input.paidTowardBaseAmountsPaise) {
+    paidTowardBase += assertPositiveSafePaise(amt, "Salary payout");
+  }
+
+  let bonusesPaid = 0n;
+  for (const amt of input.bonusAmountsPaise ?? []) {
+    bonusesPaid += assertPositiveSafePaise(amt, "Bonus payout");
+  }
+
+  const remainingPayable =
+    netPayable > paidTowardBase ? netPayable - paidTowardBase : 0n;
+  const totalCashDisbursed = paidTowardBase + bonusesPaid;
+
+  let status: "UNPAID" | "PARTIALLY_PAID" | "PAID";
+  if (netPayable === 0n || remainingPayable === 0n) {
+    status = "PAID";
+  } else if (paidTowardBase === 0n) {
+    status = "UNPAID";
+  } else {
+    status = "PARTIALLY_PAID";
+  }
+
+  return {
+    grossSalaryPaise: toSafeNumber(gross, "Gross salary"),
+    deductionsPaise: toSafeNumber(deductions, "Deductions"),
+    netPayablePaise: toSafeNumber(netPayable, "Net payable"),
+    paidTowardBasePaise: toSafeNumber(paidTowardBase, "Paid toward base"),
+    remainingPayablePaise: toSafeNumber(remainingPayable, "Remaining payable"),
+    bonusesPaidPaise: toSafeNumber(bonusesPaid, "Bonuses paid"),
+    totalCashDisbursedPaise: toSafeNumber(
+      totalCashDisbursed,
+      "Total cash disbursed",
+    ),
+    status,
+  };
+}
+
+export interface AccountBalanceBreakdownInput {
+  accountType: "BANK" | "CASH" | "UPI";
+  balancePaise: number;
+  openingBalancePaise: number;
+}
+
+export interface CompanyCashPositionSummary {
+  openingBalancePaise: number;
+  cashBalancePaise: number;
+  bankBalancePaise: number;
+  upiBalancePaise: number;
+  unassignedHistoricalBalancePaise: number;
+  consolidatedBalancePaise: number;
+}
+
+/**
+ * Pure integer-paise rollup of Cash, Bank, UPI, Unassigned Historical, and
+ * Consolidated company cash balances.
+ */
+export function calculateCompanyCashPosition(
+  accounts: readonly AccountBalanceBreakdownInput[],
+  unassignedHistoricalBalancePaise = 0,
+): CompanyCashPositionSummary {
+  let openingTotal = 0n;
+  let cashTotal = 0n;
+  let bankTotal = 0n;
+  let upiTotal = 0n;
+
+  for (const acc of accounts) {
+    const bal = assertSignedSafePaise(acc.balancePaise, "Account balance");
+    const open = assertSignedSafePaise(
+      acc.openingBalancePaise,
+      "Opening balance",
+    );
+    openingTotal += open;
+    if (acc.accountType === "CASH") {
+      cashTotal += bal;
+    } else if (acc.accountType === "BANK") {
+      bankTotal += bal;
+    } else {
+      upiTotal += bal;
+    }
+  }
+
+  const unassigned = assertSignedSafePaise(
+    unassignedHistoricalBalancePaise,
+    "Unassigned historical balance",
+  );
+  const consolidated = cashTotal + bankTotal + upiTotal + unassigned;
+
+  return {
+    openingBalancePaise: toSafeNumber(openingTotal, "Opening balance"),
+    cashBalancePaise: toSafeNumber(cashTotal, "Cash balance"),
+    bankBalancePaise: toSafeNumber(bankTotal, "Bank balance"),
+    upiBalancePaise: toSafeNumber(upiTotal, "UPI balance"),
+    unassignedHistoricalBalancePaise: toSafeNumber(
+      unassigned,
+      "Unassigned historical balance",
+    ),
+    consolidatedBalancePaise: toSafeNumber(
+      consolidated,
+      "Consolidated balance",
+    ),
+  };
+}
+
+export interface PeriodCashFlowInput {
+  /** Signed sum of PROJECT_PAYMENT entries (PRIMARY + REVERSAL) in period. */
+  projectReceiptsSignedPaise: number;
+  /** Signed sum of OTHER_INCOME entries (PRIMARY + REVERSAL) in period. */
+  otherIncomeSignedPaise: number;
+  /** Signed sum of PROJECT_EXPENSE entries (PRIMARY + REVERSAL) in period (typically <= 0). */
+  projectExpensesSignedPaise: number;
+  /** Signed sum of COMPANY_EXPENSE entries (PRIMARY + REVERSAL) in period (typically <= 0). */
+  companyExpensesSignedPaise: number;
+  /** Signed sum of SALARY_PAYMENT entries (PRIMARY + REVERSAL) in period (typically <= 0). */
+  salaryPaidSignedPaise: number;
+  /** Signed sum of CLIENT_REFUND entries (PRIMARY + REVERSAL) in period (typically <= 0). */
+  clientRefundsSignedPaise: number;
+  /** Signed sum of OPENING_BALANCE / OPENING_BALANCE_ADJUSTMENT / LEDGER_ADJUSTMENT in period. */
+  openingAndAdjustmentsSignedPaise?: number;
+  /** Cash balance strictly prior to period start date. */
+  periodOpeningCashPaise?: number;
+}
+
+export interface PeriodCashFlowSummary {
+  projectReceiptsPaise: number;
+  otherIncomePaise: number;
+  totalIncomePaise: number;
+  projectExpensesPaise: number;
+  companyOperatingExpensesPaise: number;
+  salaryPaidPaise: number;
+  clientRefundsPaise: number;
+  totalExpenditurePaise: number;
+  netCashFlowPaise: number;
+  openingAndAdjustmentsInPeriodPaise: number;
+  periodOpeningCashPaise: number;
+  periodClosingCashPaise: number;
+}
+
+/**
+ * Pure integer-paise cash-basis period report calculation.
+ * Strictly excludes opening balances and internal transfers from income/expenditure,
+ * while reconciling periodOpeningCash -> periodClosingCash identically.
+ */
+export function calculatePeriodCashFlowSummary(
+  input: PeriodCashFlowInput,
+): PeriodCashFlowSummary {
+  const projectReceipts = assertSignedSafePaise(
+    input.projectReceiptsSignedPaise,
+    "Project receipts",
+  );
+  const otherIncome = assertSignedSafePaise(
+    input.otherIncomeSignedPaise,
+    "Other company income",
+  );
+  const totalIncome = projectReceipts + otherIncome;
+
+  // Outflow categories are negative in signed_amount_paise; negate to express expenditure magnitude
+  const projectExpenses = -assertSignedSafePaise(
+    input.projectExpensesSignedPaise,
+    "Project expenses",
+  );
+  const companyExpenses = -assertSignedSafePaise(
+    input.companyExpensesSignedPaise,
+    "Company operating expenses",
+  );
+  const salaryPaid = -assertSignedSafePaise(
+    input.salaryPaidSignedPaise,
+    "Salary paid",
+  );
+  const clientRefunds = -assertSignedSafePaise(
+    input.clientRefundsSignedPaise,
+    "Client refunds",
+  );
+
+  const totalExpenditure =
+    projectExpenses + companyExpenses + salaryPaid + clientRefunds;
+  const netCashFlow = totalIncome - totalExpenditure;
+
+  const openingAndAdj = assertSignedSafePaise(
+    input.openingAndAdjustmentsSignedPaise ?? 0,
+    "Opening and adjustments",
+  );
+  const periodOpeningCash = assertSignedSafePaise(
+    input.periodOpeningCashPaise ?? 0,
+    "Period opening cash",
+  );
+  const periodClosingCash = periodOpeningCash + netCashFlow + openingAndAdj;
+
+  return {
+    projectReceiptsPaise: toSafeNumber(projectReceipts, "Project receipts"),
+    otherIncomePaise: toSafeNumber(otherIncome, "Other income"),
+    totalIncomePaise: toSafeNumber(totalIncome, "Total income"),
+    projectExpensesPaise: toSafeNumber(projectExpenses, "Project expenses"),
+    companyOperatingExpensesPaise: toSafeNumber(
+      companyExpenses,
+      "Company operating expenses",
+    ),
+    salaryPaidPaise: toSafeNumber(salaryPaid, "Salary paid"),
+    clientRefundsPaise: toSafeNumber(clientRefunds, "Client refunds"),
+    totalExpenditurePaise: toSafeNumber(totalExpenditure, "Total expenditure"),
+    netCashFlowPaise: toSafeNumber(netCashFlow, "Net cash flow"),
+    openingAndAdjustmentsInPeriodPaise: toSafeNumber(
+      openingAndAdj,
+      "Opening and adjustments",
+    ),
+    periodOpeningCashPaise: toSafeNumber(
+      periodOpeningCash,
+      "Period opening cash",
+    ),
+    periodClosingCashPaise: toSafeNumber(
+      periodClosingCash,
+      "Period closing cash",
+    ),
   };
 }

@@ -6,9 +6,11 @@ import { getRequestContextFromHeaders } from "@/server/auth/request-context";
 import type { ServiceResult } from "@/server/services/clients";
 import {
   createProjectExpenseService,
+  createProjectPaymentRefundService,
   createProjectPaymentService,
   updateProjectContractAmountService,
   voidProjectExpenseService,
+  voidProjectPaymentRefundService,
   voidProjectPaymentService,
 } from "@/server/services/finance";
 
@@ -28,6 +30,9 @@ function revalidateFinancePaths(projectPublicId: string) {
   revalidatePath(`/projects/${projectPublicId}/finance`);
   revalidatePath(`/projects/${projectPublicId}`);
   revalidatePath("/finance/projects");
+  revalidatePath("/finance");
+  revalidatePath("/finance/cash-register");
+  revalidatePath("/finance/reports");
   revalidatePath("/projects");
   revalidatePath("/audit");
   revalidatePath("/");
@@ -137,6 +142,51 @@ export async function voidProjectExpenseAction(
     const actor = await requireMemberAccess();
     const ctx = await getRequestContextFromHeaders();
     const res = await voidProjectExpenseService(actor, input, ctx);
+    if (res.ok && res.data) {
+      revalidateFinancePaths(res.data.projectPublicId);
+    }
+    return res;
+  } catch (error) {
+    return handleFinanceActionError(error);
+  }
+}
+
+export async function createProjectPaymentRefundAction(
+  input: unknown,
+): Promise<
+  ServiceResult<{
+    publicId: string;
+    refundCode: string;
+    projectPublicId: string;
+    amountPaise: number;
+  }>
+> {
+  try {
+    const actor = await requireMemberAccess();
+    const ctx = await getRequestContextFromHeaders();
+    const res = await createProjectPaymentRefundService(actor, input, ctx);
+    if (res.ok && res.data) {
+      revalidateFinancePaths(res.data.projectPublicId);
+    }
+    return res;
+  } catch (error) {
+    return handleFinanceActionError(error);
+  }
+}
+
+export async function voidProjectPaymentRefundAction(
+  input: unknown,
+): Promise<
+  ServiceResult<{
+    publicId: string;
+    refundCode: string;
+    projectPublicId: string;
+  }>
+> {
+  try {
+    const actor = await requireMemberAccess();
+    const ctx = await getRequestContextFromHeaders();
+    const res = await voidProjectPaymentRefundService(actor, input, ctx);
     if (res.ok && res.data) {
       revalidateFinancePaths(res.data.projectPublicId);
     }

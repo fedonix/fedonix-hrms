@@ -4,11 +4,9 @@ import { and, count, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { ulid } from "ulid";
 import { getDb } from "@/db";
-import { systemSettings, users } from "@/db/schema";
+import { users } from "@/db/schema";
 import {
   createUserSchema,
-  openingBalanceSchema,
-  parseInrToPaise,
   updateUserRoleSchema,
   updateUserStatusSchema,
 } from "@/lib/validators/auth";
@@ -17,7 +15,6 @@ import { AuthError, requireSuperAdmin } from "@/server/auth/guards";
 import { hashPassword } from "@/server/auth/password";
 import { getRequestContextFromHeaders } from "@/server/auth/request-context";
 import { revokeAllUserSessions } from "@/server/auth/session";
-import { SETTING_KEYS } from "@/server/bootstrap";
 
 export interface ActionResponse<T = undefined> {
   ok: boolean;
@@ -283,80 +280,15 @@ export async function updateUserRoleAction(
 }
 
 export async function updateOpeningBalanceAction(
-  input: unknown,
+  ..._args: unknown[]
 ): Promise<ActionResponse> {
+  void _args;
   try {
-    const actor = await requireSuperAdmin();
-    const parsed = openingBalanceSchema.safeParse(input);
-    if (!parsed.success) {
-      return {
-        ok: false,
-        error: parsed.error.issues[0]?.message ?? "Invalid opening balance values.",
-      };
-    }
-
-    const amountPaise = parseInrToPaise(parsed.data.amountInr);
-    const db = getDb();
-    const ctx = await getRequestContextFromHeaders();
-
-    const settingValue = {
-      amountPaise,
-      currency: "INR",
-      effectiveDate: parsed.data.effectiveDate,
-      description: parsed.data.description,
-      countsAsRevenue: false,
-      countsAsProjectIncome: false,
-    };
-
-    await db.transaction(async (tx) => {
-      const existing = await tx
-        .select({ id: systemSettings.id })
-        .from(systemSettings)
-        .where(eq(systemSettings.settingKey, SETTING_KEYS.COMPANY_OPENING_BALANCE))
-        .limit(1);
-
-      if (existing[0]) {
-        await tx
-          .update(systemSettings)
-          .set({
-            settingValueJson: settingValue,
-            updatedByUserId: actor.id,
-          })
-          .where(eq(systemSettings.id, existing[0].id));
-      } else {
-        await tx.insert(systemSettings).values({
-          publicId: ulid(),
-          settingKey: SETTING_KEYS.COMPANY_OPENING_BALANCE,
-          settingValueJson: settingValue,
-          description:
-            "Opening company cash balance baseline. Excluded from revenue and project income.",
-          updatedByUserId: actor.id,
-        });
-      }
-
-      await writeAuditLog(
-        {
-          actorUserId: actor.id,
-          actorUsername: actor.username,
-          actorRole: actor.role,
-          action: AUDIT_ACTIONS.SYSTEM_SETTING_UPDATED,
-          entityType: "SYSTEM_SETTING",
-          entityId: SETTING_KEYS.COMPANY_OPENING_BALANCE,
-          metadata: settingValue,
-          ipAddress: ctx.ipAddress,
-          userAgent: ctx.userAgent,
-        },
-        tx,
-      );
-    });
-
-    revalidatePath("/settings");
-    revalidatePath("/");
-    revalidatePath("/audit");
-
+    await requireSuperAdmin();
     return {
-      ok: true,
-      message: "Company opening cash balance baseline updated.",
+      ok: false,
+      error:
+        "Destructive opening balance editing has been retired in Phase 5. Record or adjust account opening balances immutably from Company Finance -> Cash Register (/finance/cash-register).",
     };
   } catch (error) {
     return handleActionError(error);

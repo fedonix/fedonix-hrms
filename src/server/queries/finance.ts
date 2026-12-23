@@ -12,7 +12,9 @@ import {
 import { getDb } from "@/db";
 import {
   clients,
+  financialAccounts,
   projectExpenses,
+  projectPaymentRefunds,
   projectPayments,
   projects,
   users,
@@ -44,13 +46,38 @@ export interface ProjectPaymentDto {
   paymentCode: string;
   paymentType: PaymentType;
   amountPaise: number;
+  refundedAmountPaise: number;
+  refundableRemainingPaise: number;
   paymentDate: string;
   paymentMethod: PaymentMethod;
+  accountName: string | null;
+  accountCode: string | null;
   referenceNumber: string | null;
   description: string | null;
   notes: string | null;
   receiptUrl: string | null;
   receiptPublicId: string | null;
+  recordedBy: LedgerActorDto | null;
+  createdAt: string;
+  isVoided: boolean;
+  voidedAt: string | null;
+  voidedBy: LedgerActorDto | null;
+  voidReason: string | null;
+}
+
+export interface ProjectPaymentRefundDto {
+  publicId: string;
+  refundCode: string;
+  paymentPublicId: string;
+  paymentCode: string;
+  amountPaise: number;
+  refundDate: string;
+  paymentMethod: PaymentMethod;
+  accountName: string | null;
+  accountCode: string | null;
+  referenceNumber: string | null;
+  reason: string;
+  notes: string | null;
   recordedBy: LedgerActorDto | null;
   createdAt: string;
   isVoided: boolean;
@@ -68,6 +95,8 @@ export interface ProjectExpenseDto {
   description: string;
   vendorName: string | null;
   paymentMethod: PaymentMethod;
+  accountName: string | null;
+  accountCode: string | null;
   referenceNumber: string | null;
   notes: string | null;
   receiptUrl: string | null;
@@ -98,8 +127,10 @@ export interface ProjectFinanceWorkspaceDto {
   };
   summary: ProjectFinanceSummary;
   payments: ProjectPaymentDto[];
+  refunds: ProjectPaymentRefundDto[];
   expenses: ProjectExpenseDto[];
   voidedPaymentCount: number;
+  voidedRefundCount: number;
   voidedExpenseCount: number;
 }
 
@@ -194,7 +225,7 @@ export async function loadProjectFinanceWorkspaceUnchecked(
   const project = projectRows[0];
   if (!project) return null;
 
-  const [paymentRows, expenseRows] = await Promise.all([
+  const [paymentRows, refundRows, expenseRows] = await Promise.all([
     db
       .select()
       .from(projectPayments)
@@ -203,6 +234,15 @@ export async function loadProjectFinanceWorkspaceUnchecked(
         desc(projectPayments.paymentDate),
         desc(projectPayments.createdAt),
         desc(projectPayments.id),
+      ),
+    db
+      .select()
+      .from(projectPaymentRefunds)
+      .where(eq(projectPaymentRefunds.projectId, project.id))
+      .orderBy(
+        desc(projectPaymentRefunds.refundDate),
+        desc(projectPaymentRefunds.createdAt),
+        desc(projectPaymentRefunds.id),
       ),
     db
       .select()
@@ -219,14 +259,25 @@ export async function loadProjectFinanceWorkspaceUnchecked(
     new Set(
       [
         ...paymentRows.flatMap((p) => [p.recordedByUserId, p.voidedByUserId]),
+        ...refundRows.flatMap((r) => [r.recordedByUserId, r.voidedByUserId]),
         ...expenseRows.flatMap((e) => [e.recordedByUserId, e.voidedByUserId]),
       ].filter((id): id is number => typeof id === "number"),
     ),
   );
 
-  const actorRows =
+  const accountIds = Array.from(
+    new Set(
+      [
+        ...paymentRows.map((p) => p.accountId),
+        ...refundRows.map((r) => r.accountId),
+        ...expenseRows.map((e) => e.accountId),
+      ].filter((id): id is number => typeof id === "number"),
+    ),
+  );
+
+  const [actorRows, accountRows] = await Promise.all([
     userIds.length > 0
-      ? await db
+      ? db
           .select({
             id: users.id,
             username: users.username,
@@ -234,7 +285,18 @@ export async function loadProjectFinanceWorkspaceUnchecked(
           })
           .from(users)
           .where(inArray(users.id, userIds))
-      : [];
+      : Promise.resolve([]),
+    accountIds.length > 0
+      ? db
+          .select({
+            id: financialAccounts.id,
+            accountCode: financialAccounts.accountCode,
+            name: financialAccounts.name,
+          })
+          .from(financialAccounts)
+          .where(inArray(financialAccounts.id, accountIds))
+      : Promise.resolve([]),
+  ]);
 
   const actorMap = new Map<number, LedgerActorDto>(
     actorRows.map((u) => [
@@ -242,6 +304,62 @@ export async function loadProjectFinanceWorkspaceUnchecked(
       { username: u.username, displayName: u.displayName },
     ]),
   );
+  const accountMap = new Map(
+    accountRows.map((a) => [a.id, { name: a.name, code: a.accountCode }]),
+  );
+
+  const paymentById = new Map(
+    paymentRows.map((p) => [
+      p.id,
+      { publicId: p.publicId, paymentCode: p.paymentCode },
+    ]),
+  );
+
+  const activeRefundByPaymentId = new Map<number, number>();
+  const activeRefundAmountsPaise: number[] = [];
+  let voidedRefundCount = 0;
+
+  const refunds: ProjectPaymentRefundDto[] = refundRows.map((row) => {
+    const amountPaise = Number(row.amountPaise);
+    const isVoided = row.voidedAt !== null;
+    if (isVoided) {
+      voidedRefundCount += 1;
+    } else {
+      activeRefundAmountsPaise.push(amountPaise);
+      activeRefundByPaymentId.set(
+        row.projectPaymentId,
+        (activeRefundByPaymentId.get(row.projectPaymentId) ?? 0) + amountPaise,
+      );
+    }
+
+    const parentPayment = paymentById.get(row.projectPaymentId);
+    const acc = accountMap.get(row.accountId);
+
+    return {
+      publicId: row.publicId,
+      refundCode: row.refundCode,
+      paymentPublicId: parentPayment?.publicId ?? "",
+      paymentCode: parentPayment?.paymentCode ?? "—",
+      amountPaise,
+      refundDate: row.refundDate,
+      paymentMethod: row.paymentMethod,
+      accountName: acc?.name ?? null,
+      accountCode: acc?.code ?? null,
+      referenceNumber: row.referenceNumber,
+      reason: row.reason,
+      notes: row.notes,
+      recordedBy: row.recordedByUserId
+        ? (actorMap.get(row.recordedByUserId) ?? null)
+        : null,
+      createdAt: row.createdAt.toISOString(),
+      isVoided,
+      voidedAt: row.voidedAt ? row.voidedAt.toISOString() : null,
+      voidedBy: row.voidedByUserId
+        ? (actorMap.get(row.voidedByUserId) ?? null)
+        : null,
+      voidReason: row.voidReason,
+    };
+  });
 
   const activePaymentAmountsPaise: number[] = [];
   let voidedPaymentCount = 0;
@@ -254,14 +372,23 @@ export async function loadProjectFinanceWorkspaceUnchecked(
     } else {
       activePaymentAmountsPaise.push(amountPaise);
     }
+    const refundedAmountPaise = activeRefundByPaymentId.get(row.id) ?? 0;
+    const refundableRemainingPaise = isVoided
+      ? 0
+      : Math.max(0, amountPaise - refundedAmountPaise);
+    const acc = row.accountId ? accountMap.get(row.accountId) : null;
 
     return {
       publicId: row.publicId,
       paymentCode: row.paymentCode,
       paymentType: row.paymentType,
       amountPaise,
+      refundedAmountPaise,
+      refundableRemainingPaise,
       paymentDate: row.paymentDate,
       paymentMethod: row.paymentMethod,
+      accountName: acc?.name ?? null,
+      accountCode: acc?.code ?? null,
       referenceNumber: row.referenceNumber,
       description: row.description,
       notes: row.notes,
@@ -291,6 +418,7 @@ export async function loadProjectFinanceWorkspaceUnchecked(
     } else {
       activeExpenseAmountsPaise.push(amountPaise);
     }
+    const acc = row.accountId ? accountMap.get(row.accountId) : null;
 
     return {
       publicId: row.publicId,
@@ -301,6 +429,8 @@ export async function loadProjectFinanceWorkspaceUnchecked(
       description: row.description,
       vendorName: row.vendorName,
       paymentMethod: row.paymentMethod,
+      accountName: acc?.name ?? null,
+      accountCode: acc?.code ?? null,
       referenceNumber: row.referenceNumber,
       notes: row.notes,
       receiptUrl: row.receiptUrl,
@@ -323,6 +453,7 @@ export async function loadProjectFinanceWorkspaceUnchecked(
     contractAmountPaise,
     activePaymentAmountsPaise,
     activeExpenseAmountsPaise,
+    activeRefundAmountsPaise,
   });
 
   return {
@@ -343,8 +474,10 @@ export async function loadProjectFinanceWorkspaceUnchecked(
     },
     summary,
     payments,
+    refunds,
     expenses,
     voidedPaymentCount,
+    voidedRefundCount,
     voidedExpenseCount,
   };
 }
@@ -469,7 +602,7 @@ export async function listProjectFinanceOverview(
 
   const projectIds = projectRows.map((p) => p.id);
 
-  const [paymentAggRows, expenseAggRows] = await Promise.all([
+  const [paymentAggRows, refundAggRows, expenseAggRows] = await Promise.all([
     db
       .select({
         projectId: projectPayments.projectId,
@@ -484,6 +617,20 @@ export async function listProjectFinanceOverview(
         ),
       )
       .groupBy(projectPayments.projectId),
+    db
+      .select({
+        projectId: projectPaymentRefunds.projectId,
+        totalRefundedPaise: sql<string>`COALESCE(SUM(${projectPaymentRefunds.amountPaise}), 0)`,
+        activeRefundCount: count(),
+      })
+      .from(projectPaymentRefunds)
+      .where(
+        and(
+          inArray(projectPaymentRefunds.projectId, projectIds),
+          isNull(projectPaymentRefunds.voidedAt),
+        ),
+      )
+      .groupBy(projectPaymentRefunds.projectId),
     db
       .select({
         projectId: projectExpenses.projectId,
@@ -510,6 +657,16 @@ export async function listProjectFinanceOverview(
     ]),
   );
 
+  const refundAggMap = new Map(
+    refundAggRows.map((r) => [
+      r.projectId,
+      {
+        totalRefundedPaise: Number(BigInt(r.totalRefundedPaise ?? "0")),
+        activeRefundCount: Number(r.activeRefundCount ?? 0),
+      },
+    ]),
+  );
+
   const expenseAggMap = new Map(
     expenseAggRows.map((r) => [
       r.projectId,
@@ -522,12 +679,15 @@ export async function listProjectFinanceOverview(
 
   const allComputedRows: GlobalProjectFinanceRowDto[] = projectRows.map((p) => {
     const payAgg = paymentAggMap.get(p.id);
+    const refAgg = refundAggMap.get(p.id);
     const expAgg = expenseAggMap.get(p.id);
     const summary = calculateProjectFinanceFromTotals({
       contractAmountPaise: Number(p.contractAmountPaise),
       totalReceivedPaise: payAgg?.totalReceivedPaise ?? 0,
+      totalRefundedPaise: refAgg?.totalRefundedPaise ?? 0,
       projectExpensesPaise: expAgg?.projectExpensesPaise ?? 0,
       activePaymentCount: payAgg?.activePaymentCount ?? 0,
+      activeRefundCount: refAgg?.activeRefundCount ?? 0,
       activeExpenseCount: expAgg?.activeExpenseCount ?? 0,
     });
 

@@ -29,6 +29,13 @@
       "when": 1798004736850,
       "tag": "0003_phase4_project_finance",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1798007426396,
+      "tag": "0004_phase5_company_finance_salaries",
+      "breakpoints": true
     }
   ]
 }

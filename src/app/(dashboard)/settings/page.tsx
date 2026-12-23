@@ -1,9 +1,9 @@
 import { Lock, ShieldCheck } from "lucide-react";
-import { formatPaiseToInr } from "@/lib/validators/auth";
+import { formatPaiseToInr } from "@/lib/money";
 import { requirePageUser } from "@/server/auth/guards";
+import { getCompanyCashPosition } from "@/server/queries/company-finance";
 import {
   getFoundationSystemStatus,
-  getOpeningBalanceSetting,
   listManagedUsers,
 } from "@/server/queries/foundation";
 import { AdminSettingsPanels } from "@/components/settings/AdminSettingsPanels";
@@ -23,8 +23,8 @@ export default async function SettingsPage() {
   const user = await requirePageUser();
   const isSuperAdmin = user.role === "SUPER_ADMIN";
 
-  const [openingBalance, systemStatus, managedUsers] = await Promise.all([
-    getOpeningBalanceSetting(),
+  const [cashSummary, systemStatus, managedUsers] = await Promise.all([
+    getCompanyCashPosition(),
     getFoundationSystemStatus(),
     isSuperAdmin ? listManagedUsers() : Promise.resolve([]),
   ]);
@@ -128,7 +128,12 @@ export default async function SettingsPage() {
         <AdminSettingsPanels
           currentUserPublicId={user.publicId}
           initialUsers={managedUsers}
-          initialOpeningBalance={openingBalance}
+          consolidatedOpeningBalancePaise={
+            cashSummary.cashPosition.openingBalancePaise
+          }
+          hasOpeningBalanceConfigured={
+            cashSummary.hasAnyOpeningBalanceConfigured
+          }
         />
       ) : (
         <Card>
@@ -139,16 +144,21 @@ export default async function SettingsPage() {
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-text-primary">
-                  Super Admin Controls Restricted
+                  Super Admin User Governance Restricted
                 </h2>
                 <p className="mt-1 text-xs text-text-muted">
-                  User provisioning, account deactivation, role changes, and
-                  company opening balance settings (currently{" "}
+                  User provisioning, account deactivation, and role changes can
+                  only be modified by the Super Admin account. All operational
+                  finance controls — including opening balances (currently{" "}
                   <span className="font-mono text-text-secondary">
-                    {formatPaiseToInr(openingBalance.amountPaise)}
-                  </span>{" "}
-                  effective {openingBalance.effectiveDate}) can only be modified
-                  by the Super Admin account.
+                    {cashSummary.hasAnyOpeningBalanceConfigured
+                      ? formatPaiseToInr(
+                          cashSummary.cashPosition.openingBalancePaise,
+                        )
+                      : "not yet configured"}
+                  </span>
+                  ), accounts, expenses, and salaries — are accessible to all
+                  six active team members.
                 </p>
               </div>
             </div>

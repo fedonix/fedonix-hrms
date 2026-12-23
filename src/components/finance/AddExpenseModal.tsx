@@ -9,6 +9,7 @@ import {
   SUGGESTED_PROJECT_EXPENSE_CATEGORIES,
 } from "@/lib/validators/finance";
 import { createProjectExpenseAction } from "@/server/actions/finance";
+import type { FinancialAccountOptionDto } from "@/server/queries/company-finance";
 import { Button } from "@/components/ui/Button";
 import { ComboboxInput } from "@/components/ui/ComboboxInput";
 import { FormField, Input } from "@/components/ui/Input";
@@ -23,6 +24,7 @@ export function AddExpenseModal({
   projectCode,
   businessDate,
   categorySuggestions,
+  accounts = [],
   onSuccess,
 }: {
   open: boolean;
@@ -31,6 +33,7 @@ export function AddExpenseModal({
   projectCode: string;
   businessDate: string;
   categorySuggestions: string[];
+  accounts?: FinancialAccountOptionDto[];
   onSuccess: (message: string) => void;
 }) {
   return (
@@ -38,7 +41,7 @@ export function AddExpenseModal({
       open={open}
       onClose={onClose}
       title={`Record Project Expense · ${projectCode}`}
-      description="Record a direct project cost (domain, hosting, plugin, subcontractor, etc.). Strictly separate from company-wide operating overhead."
+      description="Record a direct project cost (domain, hosting, plugin, subcontractor, etc.). Automatically syncs 1:1 to the Company Cash Register."
       size="lg"
     >
       {open && (
@@ -48,10 +51,31 @@ export function AddExpenseModal({
           projectPublicId={projectPublicId}
           businessDate={businessDate}
           categorySuggestions={categorySuggestions}
+          accounts={accounts}
           onSuccess={onSuccess}
         />
       )}
     </Modal>
+  );
+}
+
+function resolveDefaultAccountId(
+  method: PaymentMethod,
+  accounts: FinancialAccountOptionDto[],
+): string {
+  if (method === "CASH") {
+    return (
+      accounts.find((a) => a.isDefaultCash)?.publicId ??
+      accounts.find((a) => a.accountType === "CASH")?.publicId ??
+      accounts[0]?.publicId ??
+      ""
+    );
+  }
+  return (
+    accounts.find((a) => a.isDefaultBank)?.publicId ??
+    accounts.find((a) => a.accountType === "BANK")?.publicId ??
+    accounts[0]?.publicId ??
+    ""
   );
 }
 
@@ -60,12 +84,14 @@ function AddExpenseFormBody({
   projectPublicId,
   businessDate,
   categorySuggestions,
+  accounts,
   onSuccess,
 }: {
   onClose: () => void;
   projectPublicId: string;
   businessDate: string;
   categorySuggestions: string[];
+  accounts: FinancialAccountOptionDto[];
   onSuccess: (message: string) => void;
 }) {
   const router = useRouter();
@@ -75,6 +101,10 @@ function AddExpenseFormBody({
   const [amountInr, setAmountInr] = useState("");
   const [expenseDate, setExpenseDate] = useState(businessDate);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("UPI");
+  const [accountPublicId, setAccountPublicId] = useState<string>(() =>
+    resolveDefaultAccountId("UPI", accounts),
+  );
+  const [accountManuallySelected, setAccountManuallySelected] = useState(false);
   const [description, setDescription] = useState("");
   const [vendorName, setVendorName] = useState("");
   const [referenceNumber, setReferenceNumber] = useState("");
@@ -107,6 +137,7 @@ function AddExpenseFormBody({
         description: description.trim(),
         vendorName,
         paymentMethod,
+        accountPublicId: accountPublicId || null,
         referenceNumber,
         notes,
       });
@@ -193,7 +224,15 @@ function AddExpenseFormBody({
           <Select
             id="expense-method"
             value={paymentMethod}
-            onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+            onChange={(e) => {
+              const nextMethod = e.target.value as PaymentMethod;
+              setPaymentMethod(nextMethod);
+              if (!accountManuallySelected) {
+                setAccountPublicId(
+                  resolveDefaultAccountId(nextMethod, accounts),
+                );
+              }
+            }}
           >
             {PAYMENT_METHODS.map((method) => (
               <option key={method} value={method}>
@@ -203,6 +242,30 @@ function AddExpenseFormBody({
           </Select>
         </FormField>
       </div>
+
+      {accounts.length > 0 && (
+        <FormField
+          label="Paid From Account"
+          htmlFor="expense-account"
+          hint="CASH defaults to Company Cash Drawer; non-cash methods default to Primary Bank Account."
+          error={fieldErrors.accountPublicId}
+        >
+          <Select
+            id="expense-account"
+            value={accountPublicId}
+            onChange={(e) => {
+              setAccountPublicId(e.target.value);
+              setAccountManuallySelected(true);
+            }}
+          >
+            {accounts.map((acc) => (
+              <option key={acc.publicId} value={acc.publicId}>
+                {acc.name} ({acc.accountCode} · {acc.accountType})
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      )}
 
       {preview && (
         <div className="rounded-lg border border-border-subtle bg-bg-elevated/60 px-3.5 py-2 text-xs">

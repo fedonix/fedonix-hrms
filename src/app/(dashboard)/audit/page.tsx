@@ -26,13 +26,15 @@ function getActionTone(action: string) {
     action.includes("FAILED") ||
     action.includes("RATE_LIMITED") ||
     action.includes("DEACTIVATED") ||
-    action.includes("VOIDED")
+    action.includes("VOIDED") ||
+    action.includes("REFUND_CREATED")
   ) {
     return "danger" as const;
   }
   if (
     action.includes("SUCCESS") ||
     action.includes("CREATED") ||
+    action.includes("RECORDED") ||
     action.includes("RESTORED") ||
     action.includes("BOOTSTRAP")
   ) {
@@ -45,13 +47,19 @@ function getActionTone(action: string) {
   ) {
     return "vault" as const;
   }
-  if (action.includes("CONTRACT")) {
+  if (
+    action.includes("CONTRACT") ||
+    action.includes("TRANSFER") ||
+    action.includes("SALARY_REVISION")
+  ) {
     return "brand" as const;
   }
   if (
     action.includes("SETTING") ||
     action.includes("ROLE") ||
-    action.includes("ARCHIVED")
+    action.includes("ARCHIVED") ||
+    action.includes("ADJUSTED") ||
+    action.includes("RECONCILED")
   ) {
     return "warning" as const;
   }

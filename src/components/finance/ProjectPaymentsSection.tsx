@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Ban, Plus, ReceiptText } from "lucide-react";
+import { Ban, Plus, ReceiptText, RotateCcw } from "lucide-react";
 import { formatCalendarDate, formatIstDateTime } from "@/lib/dates";
 import { formatPaiseToInr } from "@/lib/money";
 import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_TYPE_LABELS,
 } from "@/lib/validators/finance";
-import type { ProjectPaymentDto } from "@/server/queries/finance";
+import type {
+  ProjectPaymentDto,
+  ProjectPaymentRefundDto,
+} from "@/server/queries/finance";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -22,18 +25,28 @@ import { EmptyState } from "@/components/ui/EmptyState";
 
 export function ProjectPaymentsSection({
   payments,
+  refunds = [],
+  grossTotalPaise,
+  refundTotalPaise = 0,
   activeTotalPaise,
   voidedCount,
   isArchived,
   onAddPayment,
   onVoidPayment,
+  onRefundPayment,
+  onVoidRefund,
 }: {
   payments: ProjectPaymentDto[];
+  refunds?: ProjectPaymentRefundDto[];
+  grossTotalPaise?: number;
+  refundTotalPaise?: number;
   activeTotalPaise: number;
   voidedCount: number;
   isArchived: boolean;
   onAddPayment: () => void;
   onVoidPayment: (payment: ProjectPaymentDto) => void;
+  onRefundPayment?: (payment: ProjectPaymentDto) => void;
+  onVoidRefund?: (refund: ProjectPaymentRefundDto) => void;
 }) {
   const [showVoided, setShowVoided] = useState(true);
 
@@ -49,8 +62,18 @@ export function ProjectPaymentsSection({
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle>Payment History</CardTitle>
               <Badge tone="positive">
-                Active: {formatPaiseToInr(activeTotalPaise)}
+                Net: {formatPaiseToInr(activeTotalPaise)}
               </Badge>
+              {typeof grossTotalPaise === "number" && refundTotalPaise > 0 && (
+                <>
+                  <Badge tone="neutral">
+                    Gross: {formatPaiseToInr(grossTotalPaise)}
+                  </Badge>
+                  <Badge tone="danger">
+                    Refunds: -{formatPaiseToInr(refundTotalPaise)}
+                  </Badge>
+                </>
+              )}
               {voidedCount > 0 && (
                 <Badge tone="neutral">{voidedCount} voided</Badge>
               )}
@@ -163,6 +186,11 @@ export function ProjectPaymentsSection({
                           <span className="text-[11px] text-text-muted">
                             {PAYMENT_METHOD_LABELS[payment.paymentMethod]}
                           </span>
+                          {payment.accountName && (
+                            <span className="font-mono text-[10px] text-text-muted">
+                              {payment.accountName}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="max-w-[260px] px-3 py-3.5 align-top">
@@ -229,15 +257,29 @@ export function ProjectPaymentsSection({
                       </td>
                       <td className="whitespace-nowrap px-3 py-3.5 text-right align-top">
                         {!payment.isVoided && !isArchived ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="danger"
-                            onClick={() => onVoidPayment(payment)}
-                          >
-                            <Ban className="h-3 w-3" />
-                            Void
-                          </Button>
+                          <div className="inline-flex items-center gap-1.5">
+                            {onRefundPayment &&
+                              payment.refundableRemainingPaise > 0 && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => onRefundPayment(payment)}
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  Refund
+                                </Button>
+                              )}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="danger"
+                              onClick={() => onVoidPayment(payment)}
+                            >
+                              <Ban className="h-3 w-3" />
+                              Void
+                            </Button>
+                          </div>
                         ) : (
                           <span className="text-[11px] text-text-muted">—</span>
                         )}
@@ -326,11 +368,97 @@ export function ProjectPaymentsSection({
                         : "—"}
                     </span>
                     {!payment.isVoided && !isArchived && (
+                      <div className="flex items-center gap-1.5">
+                        {onRefundPayment &&
+                          payment.refundableRemainingPaise > 0 && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => onRefundPayment(payment)}
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              Refund
+                            </Button>
+                          )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="danger"
+                          onClick={() => onVoidPayment(payment)}
+                        >
+                          <Ban className="h-3 w-3" />
+                          Void
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Linked Client Refunds (Decision 4) */}
+        {refunds.length > 0 && (
+          <div className="mt-5 border-t border-border-subtle px-4 pt-4 pb-2 sm:px-0">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
+                  Client Refunds Issued
+                </h4>
+                <Badge tone="danger">
+                  -{formatPaiseToInr(refundTotalPaise)}
+                </Badge>
+              </div>
+              <span className="text-[11px] text-text-muted">
+                Separate cash outflows linked to original payment receipts
+              </span>
+            </div>
+            <div className="space-y-2">
+              {refunds.map((ref) => (
+                <div
+                  key={ref.publicId}
+                  className={`flex flex-col gap-2 rounded-lg border border-border-subtle bg-bg-canvas/60 p-3 text-xs sm:flex-row sm:items-center sm:justify-between ${
+                    ref.isVoided ? "opacity-65" : ""
+                  }`}
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-semibold text-status-danger">
+                        {ref.refundCode}
+                      </span>
+                      <Badge tone="neutral">Against {ref.paymentCode}</Badge>
+                      <span className="font-mono text-[11px] text-text-muted">
+                        {formatCalendarDate(ref.refundDate)} ·{" "}
+                        {PAYMENT_METHOD_LABELS[ref.paymentMethod]}
+                        {ref.accountName ? ` · ${ref.accountName}` : ""}
+                      </span>
+                      {ref.isVoided && <Badge tone="danger">Voided</Badge>}
+                    </div>
+                    <p className="text-text-secondary">{ref.reason}</p>
+                    {ref.isVoided && ref.voidReason && (
+                      <p className="text-[11px] text-status-danger">
+                        Void reason: {ref.voidReason}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span
+                      className={`font-mono text-sm font-semibold tabular-nums ${
+                        ref.isVoided
+                          ? "text-text-muted line-through"
+                          : "text-status-danger"
+                      }`}
+                    >
+                      -{formatPaiseToInr(ref.amountPaise)}
+                    </span>
+                    {!ref.isVoided && !isArchived && onVoidRefund && (
                       <Button
                         type="button"
                         size="sm"
                         variant="danger"
-                        onClick={() => onVoidPayment(payment)}
+                        onClick={() => onVoidRefund(ref)}
                       >
                         <Ban className="h-3 w-3" />
                         Void
@@ -340,7 +468,7 @@ export function ProjectPaymentsSection({
                 </div>
               ))}
             </div>
-          </>
+          </div>
         )}
       </CardContent>
     </Card>

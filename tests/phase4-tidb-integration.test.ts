@@ -1,13 +1,16 @@
 import "@/db/load-env";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDbPool, getDb } from "@/db";
 import {
   auditLogs,
   clients,
   codeSequences,
+  companyLedgerEntries,
+  financialAccounts,
   projectAssignments,
   projectExpenses,
+  projectPaymentRefunds,
   projectPayments,
   projects,
   users,
@@ -17,7 +20,9 @@ import { assertMemberAccess } from "@/server/auth/guards";
 import type { AuthenticatedUser } from "@/server/auth/session";
 import {
   CLIENT_SEQUENCE_KEY,
+  FIN_ACCOUNT_SEQUENCE_KEY,
   getProjectSequenceKey,
+  LEDGER_ENTRY_SEQUENCE_KEY,
   PAYMENT_SEQUENCE_KEY,
   PROJECT_EXPENSE_SEQUENCE_KEY,
 } from "@/server/codes/sequence";
@@ -51,6 +56,9 @@ describe.skipIf(!SHOULD_RUN)(
     let hadExistingProjectSeq = false;
     let hadExistingPaymentSeq = false;
     let hadExistingExpenseSeq = false;
+    let hadExistingLedgerSeq = false;
+    let hadExistingAccountSeq = false;
+    let hadExistingAccounts = false;
 
     let allSixActors: ServiceActor[] = [];
     let superAdminActor: ServiceActor;
@@ -104,18 +112,24 @@ describe.skipIf(!SHOULD_RUN)(
       unassignedMemberActor = members[1]!;
 
       const yearKey = getProjectSequenceKey(getCurrentBusinessYear());
-      const existingSeqs = await db
-        .select()
-        .from(codeSequences)
-        .where(
-          inArray(codeSequences.sequenceKey, [
-            CLIENT_SEQUENCE_KEY,
-            yearKey,
-            PAYMENT_SEQUENCE_KEY,
-            PROJECT_EXPENSE_SEQUENCE_KEY,
-          ]),
-        );
+      const [existingSeqs, existingAccounts] = await Promise.all([
+        db
+          .select()
+          .from(codeSequences)
+          .where(
+            inArray(codeSequences.sequenceKey, [
+              CLIENT_SEQUENCE_KEY,
+              yearKey,
+              PAYMENT_SEQUENCE_KEY,
+              PROJECT_EXPENSE_SEQUENCE_KEY,
+              LEDGER_ENTRY_SEQUENCE_KEY,
+              FIN_ACCOUNT_SEQUENCE_KEY,
+            ]),
+          ),
+        db.select({ id: financialAccounts.id }).from(financialAccounts).limit(1),
+      ]);
 
+      hadExistingAccounts = existingAccounts.length > 0;
       hadExistingClientSeq = existingSeqs.some(
         (s) => s.sequenceKey === CLIENT_SEQUENCE_KEY,
       );
@@ -127,6 +141,12 @@ describe.skipIf(!SHOULD_RUN)(
       );
       hadExistingExpenseSeq = existingSeqs.some(
         (s) => s.sequenceKey === PROJECT_EXPENSE_SEQUENCE_KEY,
+      );
+      hadExistingLedgerSeq = existingSeqs.some(
+        (s) => s.sequenceKey === LEDGER_ENTRY_SEQUENCE_KEY,
+      );
+      hadExistingAccountSeq = existingSeqs.some(
+        (s) => s.sequenceKey === FIN_ACCOUNT_SEQUENCE_KEY,
       );
     }, 30_000);
 
@@ -141,6 +161,21 @@ describe.skipIf(!SHOULD_RUN)(
           const projIds = projRows.map((p) => p.id);
 
           if (projIds.length > 0) {
+            // Clean up Phase 5 synced ledger entries (reversals first due to self-FK)
+            await db
+              .delete(companyLedgerEntries)
+              .where(
+                and(
+                  inArray(companyLedgerEntries.projectId, projIds),
+                  isNotNull(companyLedgerEntries.reversesEntryId),
+                ),
+              );
+            await db
+              .delete(companyLedgerEntries)
+              .where(inArray(companyLedgerEntries.projectId, projIds));
+            await db
+              .delete(projectPaymentRefunds)
+              .where(inArray(projectPaymentRefunds.projectId, projIds));
             await db
               .delete(projectPayments)
               .where(inArray(projectPayments.projectId, projIds));
@@ -172,7 +207,20 @@ describe.skipIf(!SHOULD_RUN)(
             .where(inArray(auditLogs.entityId, createdClientPublicIds));
         }
 
+        if (!hadExistingAccounts) {
+          await db.delete(financialAccounts);
+        }
         const yearKey = getProjectSequenceKey(getCurrentBusinessYear());
+        if (!hadExistingLedgerSeq) {
+          await db
+            .delete(codeSequences)
+            .where(eq(codeSequences.sequenceKey, LEDGER_ENTRY_SEQUENCE_KEY));
+        }
+        if (!hadExistingAccountSeq) {
+          await db
+            .delete(codeSequences)
+            .where(eq(codeSequences.sequenceKey, FIN_ACCOUNT_SEQUENCE_KEY));
+        }
         if (!hadExistingPaymentSeq) {
           await db
             .delete(codeSequences)
