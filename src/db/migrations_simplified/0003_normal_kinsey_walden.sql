@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `bda_executive_name` varchar(120);

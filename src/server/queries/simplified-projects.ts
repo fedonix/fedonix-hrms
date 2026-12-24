@@ -24,6 +24,7 @@ export interface SimplifiedProjectListItem {
   status: SimplifiedProjectStatus;
   startDate: string | null;
   completionDate: string | null;
+  bdaExecutiveName: string | null;
   contractAmountPaise: number;
   receivedPaise: number;
   pendingPaise: number;
@@ -68,6 +69,7 @@ export interface SimplifiedProjectWorkspaceDto {
     completionDate: string | null;
     description: string | null;
     websiteUrl: string | null;
+    bdaExecutiveName: string | null;
     contractAmountPaise: number;
     createdAt: string;
     updatedAt: string;
@@ -114,6 +116,7 @@ export async function listSimplifiedProjects(filter?: {
       status: projects.status,
       startDate: projects.startDate,
       completionDate: projects.completionDate,
+      bdaExecutiveName: projects.bdaExecutiveName,
       contractAmountPaise: projects.contractAmountPaise,
       updatedAt: projects.updatedAt,
     })
@@ -150,6 +153,7 @@ export async function listSimplifiedProjects(filter?: {
       status: p.status,
       startDate: p.startDate,
       completionDate: p.completionDate,
+      bdaExecutiveName: p.bdaExecutiveName,
       contractAmountPaise: Number(contractBig),
       receivedPaise: Number(receivedBig),
       pendingPaise: Number(pendingBig),
@@ -176,6 +180,7 @@ export async function getSimplifiedProjectWorkspace(
       completionDate: projects.completionDate,
       description: projects.description,
       websiteUrl: projects.websiteUrl,
+      bdaExecutiveName: projects.bdaExecutiveName,
       contractAmountPaise: projects.contractAmountPaise,
       createdAt: projects.createdAt,
       updatedAt: projects.updatedAt,
@@ -249,6 +254,7 @@ export async function getSimplifiedProjectWorkspace(
       completionDate: proj.completionDate,
       description: proj.description,
       websiteUrl: proj.websiteUrl,
+      bdaExecutiveName: proj.bdaExecutiveName,
       contractAmountPaise: proj.contractAmountPaise,
       createdAt: proj.createdAt.toISOString(),
       updatedAt: proj.updatedAt.toISOString(),

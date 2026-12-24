@@ -453,17 +453,26 @@ export function SimplifiedCompanyFinanceClient({
                   </select>
                 </FormField>
 
-                <FormField label="Amount (INR)" htmlFor="ce-amt" required>
+                <FormField
+                  label="Amount (INR)"
+                  htmlFor="ce-amt"
+                  info="Expense amount in INR (e.g. 5000 or 5000.00)."
+                  required
+                >
                   <Input
                     id="ce-amt"
                     value={amountInr}
                     onChange={(e) => setAmountInr(e.target.value)}
-                    placeholder="5000.00"
                     required
                   />
                 </FormField>
 
-                <FormField label="Transaction Date" htmlFor="ce-date" required>
+                <FormField
+                  label="Transaction Date"
+                  htmlFor="ce-date"
+                  info="Date the expense was paid."
+                  required
+                >
                   <Input
                     id="ce-date"
                     type="date"
@@ -473,12 +482,16 @@ export function SimplifiedCompanyFinanceClient({
                   />
                 </FormField>
 
-                <FormField label="Description" htmlFor="ce-desc" required>
+                <FormField
+                  label="Description"
+                  htmlFor="ce-desc"
+                  info="Brief summary of the expense (e.g. Office rent or December salary)."
+                  required
+                >
                   <Input
                     id="ce-desc"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="e.g. Office rent / December salary"
                     required
                   />
                 </FormField>
@@ -486,15 +499,22 @@ export function SimplifiedCompanyFinanceClient({
 
               {isSalaryCategory && (
                 <div className="grid grid-cols-1 gap-4 rounded-lg border border-brand-primary/30 bg-bg-canvas/60 p-3 sm:grid-cols-2">
-                  <FormField label="Employee Name" htmlFor="ce-emp">
+                  <FormField
+                    label="Employee Name"
+                    htmlFor="ce-emp"
+                    info="Full name of the employee receiving salary (e.g. Unais Kuruniyan)."
+                  >
                     <Input
                       id="ce-emp"
                       value={employeeName}
                       onChange={(e) => setEmployeeName(e.target.value)}
-                      placeholder="e.g. Unais Kuruniyan"
                     />
                   </FormField>
-                  <FormField label="Salary Month" htmlFor="ce-sal-month">
+                  <FormField
+                    label="Salary Month"
+                    htmlFor="ce-sal-month"
+                    info="Payroll month in YYYY-MM format (e.g. 2026-12)."
+                  >
                     <Input
                       id="ce-sal-month"
                       type="month"
@@ -505,12 +525,15 @@ export function SimplifiedCompanyFinanceClient({
                 </div>
               )}
 
-              <FormField label="Notes (optional)" htmlFor="ce-notes">
+              <FormField
+                label="Notes (optional)"
+                htmlFor="ce-notes"
+                info="Optional invoice number, UTR, or internal reference."
+              >
                 <Input
                   id="ce-notes"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional reference or notes"
                 />
               </FormField>
 
@@ -546,7 +569,7 @@ export function SimplifiedCompanyFinanceClient({
                           ),
                         )
                       }
-                      placeholder="Field name"
+                      aria-label="Custom field name"
                       className="w-1/3"
                     />
                     <Input
@@ -558,7 +581,7 @@ export function SimplifiedCompanyFinanceClient({
                           ),
                         )
                       }
-                      placeholder="Value"
+                      aria-label="Custom field value"
                       className="flex-1"
                     />
                     <Button
@@ -862,13 +885,13 @@ export function SimplifiedCompanyFinanceClient({
                   <FormField
                     label="Category Name"
                     htmlFor="new-cat-name"
+                    info="Name for the expense category (e.g. Food, Marketing, Travel)."
                     required
                   >
                     <Input
                       id="new-cat-name"
                       value={newCategoryName}
                       onChange={(e) => setNewCategoryName(e.target.value)}
-                      placeholder="e.g. Food, Marketing"
                       required
                     />
                   </FormField>

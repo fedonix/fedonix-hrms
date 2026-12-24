@@ -89,6 +89,7 @@ export const createSimplifiedProjectSchema = z.object({
   startDate: optionalDateSchema,
   completionDate: optionalDateSchema,
   websiteUrl: optionalWebsiteUrlSchema,
+  bdaExecutiveName: optionalText(120),
   contractAmountInr: nonNegativeInrSchema,
 });
 

@@ -51,6 +51,7 @@ export function SimplifiedProjectsListClient({
   const [startDate, setStartDate] = useState("");
   const [completionDate, setCompletionDate] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
+  const [bdaExecutiveName, setBdaExecutiveName] = useState("");
   const [contractAmountInr, setContractAmountInr] = useState("0");
 
   // Archive confirmation
@@ -78,6 +79,7 @@ export function SimplifiedProjectsListClient({
     setStartDate("");
     setCompletionDate("");
     setWebsiteUrl("");
+    setBdaExecutiveName("");
     setContractAmountInr("0");
     setModalMode("create");
     setFeedback(null);
@@ -91,6 +93,7 @@ export function SimplifiedProjectsListClient({
     setStartDate(p.startDate ?? "");
     setCompletionDate(p.completionDate ?? "");
     setWebsiteUrl("");
+    setBdaExecutiveName(p.bdaExecutiveName ?? "");
     setContractAmountInr(paiseToInputString(p.contractAmountPaise));
     setModalMode("edit");
     setFeedback(null);
@@ -108,6 +111,7 @@ export function SimplifiedProjectsListClient({
           startDate,
           completionDate,
           websiteUrl,
+          bdaExecutiveName,
           contractAmountInr,
         });
         if (!res.ok || !res.data?.project) {
@@ -129,6 +133,7 @@ export function SimplifiedProjectsListClient({
           startDate,
           completionDate,
           websiteUrl,
+          bdaExecutiveName,
           contractAmountInr,
         });
         if (!res.ok || !res.data) {
@@ -149,6 +154,7 @@ export function SimplifiedProjectsListClient({
               status,
               startDate: startDate || null,
               completionDate: completionDate || null,
+              bdaExecutiveName: bdaExecutiveName.trim() || null,
               contractAmountPaise: Number(contractBig),
               pendingPaise:
                 contractBig > recBig ? Number(contractBig - recBig) : 0,
@@ -209,7 +215,7 @@ export function SimplifiedProjectsListClient({
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search projects by name..."
+              aria-label="Search projects by name"
               className="pl-9"
             />
           </div>
@@ -247,17 +253,25 @@ export function SimplifiedProjectsListClient({
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <FormField label="Project Name" htmlFor="proj-name" required>
+                <FormField
+                  label="Project Name"
+                  htmlFor="proj-name"
+                  info="Enter the project or client engagement title (e.g. Fedonix Website Redesign)."
+                  required
+                >
                   <Input
                     id="proj-name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Fedonix Website Redesign"
                     required
                   />
                 </FormField>
 
-                <FormField label="Status" htmlFor="proj-status">
+                <FormField
+                  label="Status"
+                  htmlFor="proj-status"
+                  info="Select the current stage of the project (e.g. ACTIVE, PLANNING, COMPLETED)."
+                >
                   <select
                     id="proj-status"
                     value={status}
@@ -274,7 +288,35 @@ export function SimplifiedProjectsListClient({
                   </select>
                 </FormField>
 
-                <FormField label="Start Date" htmlFor="proj-start">
+                <FormField
+                  label="BDA Executive Name"
+                  htmlFor="proj-bda"
+                  info="Business Development Executive who closed this project for commission tracking (e.g. Rahul Sharma)."
+                >
+                  <Input
+                    id="proj-bda"
+                    value={bdaExecutiveName}
+                    onChange={(e) => setBdaExecutiveName(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField
+                  label="Contract Amount (INR)"
+                  htmlFor="proj-contract"
+                  info="Total agreed project value in INR (e.g. 50000 or 25000.50)."
+                >
+                  <Input
+                    id="proj-contract"
+                    value={contractAmountInr}
+                    onChange={(e) => setContractAmountInr(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField
+                  label="Start Date"
+                  htmlFor="proj-start"
+                  info="Project kickoff date in YYYY-MM-DD format."
+                >
                   <Input
                     id="proj-start"
                     type="date"
@@ -283,7 +325,11 @@ export function SimplifiedProjectsListClient({
                   />
                 </FormField>
 
-                <FormField label="Completion Date" htmlFor="proj-end">
+                <FormField
+                  label="Completion Date"
+                  htmlFor="proj-end"
+                  info="Expected or actual delivery date in YYYY-MM-DD format."
+                >
                   <Input
                     id="proj-end"
                     type="date"
@@ -292,33 +338,30 @@ export function SimplifiedProjectsListClient({
                   />
                 </FormField>
 
-                <FormField label="Contract Amount (INR)" htmlFor="proj-contract">
-                  <Input
-                    id="proj-contract"
-                    value={contractAmountInr}
-                    onChange={(e) => setContractAmountInr(e.target.value)}
-                    placeholder="0.00"
-                  />
-                </FormField>
-
-                <FormField label="Website URL" htmlFor="proj-url">
+                <FormField
+                  label="Website URL"
+                  htmlFor="proj-url"
+                  info="Live website or staging URL starting with http:// or https:// (e.g. https://example.com)."
+                >
                   <Input
                     id="proj-url"
                     type="url"
                     value={websiteUrl}
                     onChange={(e) => setWebsiteUrl(e.target.value)}
-                    placeholder="https://example.com"
                   />
                 </FormField>
               </div>
 
-              <FormField label="Description" htmlFor="proj-desc">
+              <FormField
+                label="Description"
+                htmlFor="proj-desc"
+                info="Optional scope summary, deliverables, or internal notes (e.g. E-commerce site with Razorpay integration)."
+              >
                 <textarea
                   id="proj-desc"
                   rows={2}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Optional project notes or scope..."
                   className="w-full rounded-lg border border-border-subtle bg-bg-canvas px-3 py-2 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
                 />
               </FormField>
@@ -403,6 +446,9 @@ export function SimplifiedProjectsListClient({
                     <p className="mt-1 text-xs text-text-muted">
                       {p.startDate ? `Start: ${p.startDate}` : "No start date"}
                       {p.completionDate ? ` · Done: ${p.completionDate}` : ""}
+                      {p.bdaExecutiveName
+                        ? ` · BDA: ${p.bdaExecutiveName}`
+                        : ""}
                     </p>
                   </div>
                   <Badge tone={STATUS_TONE[p.status]}>{p.status}</Badge>

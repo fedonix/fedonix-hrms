@@ -117,6 +117,7 @@ export const projects = mysqlTable(
     completionDate: date("completion_date", { mode: "string" }),
     description: text("description"),
     websiteUrl: varchar("website_url", { length: 500 }),
+    bdaExecutiveName: varchar("bda_executive_name", { length: 120 }),
     contractAmountPaise: bigint("contract_amount_paise", {
       mode: "number",
       unsigned: true,

@@ -316,22 +316,29 @@ export function ProjectCredentialsSection({
           <CardContent>
             <form onSubmit={handleSaveCredential} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <FormField label="Credential Name" htmlFor="cred-name" required>
+                <FormField
+                  label="Credential Name"
+                  htmlFor="cred-name"
+                  info="Platform or service name (e.g. Hostinger, GitHub, Gmail)."
+                  required
+                >
                   <Input
                     id="cred-name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Hostinger, GitHub, Gmail"
                     required
                   />
                 </FormField>
-                <FormField label="Login URL (optional)" htmlFor="cred-url">
+                <FormField
+                  label="Login URL (optional)"
+                  htmlFor="cred-url"
+                  info="Sign-in URL starting with http:// or https:// (e.g. https://hpanel.hostinger.com)."
+                >
                   <Input
                     id="cred-url"
                     type="url"
                     value={loginUrl}
                     onChange={(e) => setLoginUrl(e.target.value)}
-                    placeholder="https://hpanel.hostinger.com"
                   />
                 </FormField>
               </div>
@@ -377,7 +384,7 @@ export function ProjectCredentialsSection({
                           ),
                         )
                       }
-                      placeholder="Field name (e.g. API Key)"
+                      aria-label="Field name"
                       className="sm:w-1/3"
                       required
                     />
@@ -397,11 +404,7 @@ export function ProjectCredentialsSection({
                           ),
                         )
                       }
-                      placeholder={
-                        field.keepExistingSecret
-                          ? "Leave blank to keep existing secret"
-                          : "Field value"
-                      }
+                      aria-label={field.fieldName || "Field value"}
                       className="flex-1"
                       required={!field.keepExistingSecret}
                     />
