@@ -3,7 +3,8 @@
 **Current Phase:** Simplification Project — **Stage 7: Manual Browser QA & Owner Acceptance (Complete)**  
 **Status:** **READY FOR OWNER ACCEPTANCE** — Real-browser QA, responsive checks (`375px`/`768px`/`1440px`), and post-fix automated checks all passed on `fedonix_hrms_dev` (`fedonix_hrms` untouched). **Stopped — awaiting explicit owner approval before any production deployment or cutover.**
 
-### Simplification Project Reports (Stages 0–7 & Env Audit)
+### Simplification Project Reports (Stages 0–7 & Audits)
+- [CLOUDINARY_REMOVAL_AUDIT.md](./CLOUDINARY_REMOVAL_AUDIT.md) — Cloudinary dependency audit & active config/route removal verification
 - [ENV_CONFIGURATION_AUDIT.md](./ENV_CONFIGURATION_AUDIT.md) — Environment variable audit & minimal `.env.example` simplification
 - [STAGE_7_MANUAL_QA_REPORT.md](./STAGE_7_MANUAL_QA_REPORT.md) — Stage 7 real-browser QA report (`READY FOR OWNER ACCEPTANCE`)
 - [STAGE_6_REPORT.md](./STAGE_6_REPORT.md) — Stage 6 summary (`READY FOR PRODUCTION APPROVAL`)

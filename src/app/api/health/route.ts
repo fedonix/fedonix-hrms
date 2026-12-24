@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkDatabaseHealth } from "@/db";
-import { getCloudinaryConfig, isDatabaseConfigured } from "@/lib/env";
+import { isDatabaseConfigured } from "@/lib/env";
 import { getCurrentUser } from "@/server/auth/guards";
 
 export const runtime = "nodejs";
@@ -12,7 +12,6 @@ const NO_STORE_HEADERS = {
 
 export async function GET() {
   const dbConfigured = isDatabaseConfigured();
-  const cloudinaryConfigured = getCloudinaryConfig() !== null;
 
   if (!dbConfigured) {
     return NextResponse.json(
@@ -20,7 +19,6 @@ export async function GET() {
         ok: false,
         status: "unconfigured",
         databaseConfigured: false,
-        cloudinaryConfigured,
       },
       { status: 503, headers: NO_STORE_HEADERS },
     );
@@ -35,7 +33,6 @@ export async function GET() {
       ok: health.ok,
       status: health.ok ? "healthy" : "degraded",
       databaseConfigured: true,
-      cloudinaryConfigured,
       ...(isSuperAdmin
         ? {
             diagnostics: {
