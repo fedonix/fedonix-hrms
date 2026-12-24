@@ -19,6 +19,7 @@ import {
   CardTitle,
 } from "@/components/ui/Card";
 import { FormField, Input } from "@/components/ui/Input";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 export function UsersManagementClient({
   currentUserPublicId,
@@ -162,9 +163,8 @@ export function UsersManagementClient({
                   htmlFor="reset-password-input"
                   required
                 >
-                  <Input
+                  <PasswordInput
                     id="reset-password-input"
-                    type="password"
                     value={resetPassword}
                     onChange={(e) => setResetPassword(e.target.value)}
                     placeholder="Enter strong new password"
@@ -308,9 +308,8 @@ export function UsersManagementClient({
                 htmlFor="new-password"
                 required
               >
-                <Input
+                <PasswordInput
                   id="new-password"
-                  type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Set strong initial password"
