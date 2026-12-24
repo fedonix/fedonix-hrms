@@ -7,14 +7,17 @@ import { getDb } from "@/db";
 import {
   companyExpenseCategories,
   companyExpenses,
+  companyIncomes,
 } from "@/db/schema/simplified";
 import { parseInrToPaise } from "@/lib/money-simplified";
 import {
   createCompanyExpenseSchema,
+  createCompanyIncomeSchema,
   createExpenseCategorySchema,
   renameExpenseCategorySchema,
   toggleExpenseCategorySchema,
   updateCompanyExpenseSchema,
+  updateCompanyIncomeSchema,
 } from "@/lib/validators/simplified-company-finance";
 import {
   AUDIT_ACTIONS,
@@ -25,6 +28,7 @@ import { AuthError, requireMemberAccess } from "@/server/auth/guards";
 import { getRequestContextFromHeaders } from "@/server/auth/request-context";
 import type {
   CompanyExpenseItemDto,
+  CompanyIncomeItemDto,
   ExpenseCategoryDto,
 } from "@/server/queries/simplified-company-finance";
 
@@ -482,6 +486,261 @@ export async function deleteExpenseCategoryAction(
     revalidatePath("/company-finance");
 
     return { ok: true, message: `Category "${cat.name}" deleted.` };
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
+export async function createCompanyIncomeAction(
+  input: unknown,
+): Promise<CompanyFinanceActionResult<{ income: CompanyIncomeItemDto }>> {
+  try {
+    const actor = await requireMemberAccess();
+    const parsed = createCompanyIncomeSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Invalid income details.",
+      };
+    }
+
+    const amountPaise = parseInrToPaise(parsed.data.amountInr, {
+      allowZero: false,
+    });
+    const db = getDb();
+    const ctx = await getRequestContextFromHeaders();
+
+    if (parsed.data.idempotencyKey) {
+      const existing = await db
+        .select({
+          publicId: companyIncomes.publicId,
+          sourceName: companyIncomes.sourceName,
+          amountPaise: companyIncomes.amountPaise,
+          incomeDate: companyIncomes.incomeDate,
+          description: companyIncomes.description,
+          notes: companyIncomes.notes,
+          createdAt: companyIncomes.createdAt,
+        })
+        .from(companyIncomes)
+        .where(eq(companyIncomes.idempotencyKey, parsed.data.idempotencyKey))
+        .limit(1);
+
+      if (existing[0]) {
+        return {
+          ok: true,
+          duplicate: true,
+          message: "Company income already recorded.",
+          data: {
+            income: {
+              ...existing[0],
+              createdAt: existing[0].createdAt.toISOString(),
+            },
+          },
+        };
+      }
+    }
+
+    const publicId = ulid();
+    const now = new Date();
+
+    await db.transaction(async (tx) => {
+      await tx.insert(companyIncomes).values({
+        publicId,
+        sourceName: parsed.data.sourceName,
+        amountPaise,
+        incomeDate: parsed.data.incomeDate,
+        description: parsed.data.description,
+        notes: parsed.data.notes,
+        idempotencyKey: parsed.data.idempotencyKey,
+        createdByUserId: actor.id,
+      });
+
+      await writeSimplifiedAuditLog(
+        {
+          actorUserId: actor.id,
+          actorUsername: actor.username,
+          actorRole: actor.role,
+          action: AUDIT_ACTIONS.COMPANY_INCOME_CREATED,
+          entityType: "COMPANY_INCOME",
+          entityId: publicId,
+          metadata: buildSafeCompanyFinanceAuditMetadata({
+            amountPaise,
+            category: parsed.data.sourceName,
+            transactionDate: parsed.data.incomeDate,
+          }),
+          ipAddress: ctx.ipAddress,
+          userAgent: ctx.userAgent,
+        },
+        tx,
+      );
+    });
+
+    revalidatePath("/company-finance");
+    revalidatePath("/");
+
+    return {
+      ok: true,
+      message: "Company income recorded.",
+      data: {
+        income: {
+          publicId,
+          sourceName: parsed.data.sourceName,
+          amountPaise,
+          incomeDate: parsed.data.incomeDate,
+          description: parsed.data.description,
+          notes: parsed.data.notes,
+          createdAt: now.toISOString(),
+        },
+      },
+    };
+  } catch (error) {
+    return handleError<{ income: CompanyIncomeItemDto }>(error);
+  }
+}
+
+export async function updateCompanyIncomeAction(
+  input: unknown,
+): Promise<CompanyFinanceActionResult<{ income: CompanyIncomeItemDto }>> {
+  try {
+    const actor = await requireMemberAccess();
+    const parsed = updateCompanyIncomeSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Invalid income details.",
+      };
+    }
+
+    const amountPaise = parseInrToPaise(parsed.data.amountInr, {
+      allowZero: false,
+    });
+    const db = getDb();
+    const ctx = await getRequestContextFromHeaders();
+
+    const existing = await db
+      .select({
+        id: companyIncomes.id,
+        createdAt: companyIncomes.createdAt,
+      })
+      .from(companyIncomes)
+      .where(eq(companyIncomes.publicId, parsed.data.incomePublicId))
+      .limit(1);
+
+    const target = existing[0];
+    if (!target) {
+      return { ok: false, error: "Company income not found." };
+    }
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(companyIncomes)
+        .set({
+          sourceName: parsed.data.sourceName,
+          amountPaise,
+          incomeDate: parsed.data.incomeDate,
+          description: parsed.data.description,
+          notes: parsed.data.notes,
+        })
+        .where(eq(companyIncomes.id, target.id));
+
+      await writeSimplifiedAuditLog(
+        {
+          actorUserId: actor.id,
+          actorUsername: actor.username,
+          actorRole: actor.role,
+          action: AUDIT_ACTIONS.COMPANY_INCOME_CREATED,
+          entityType: "COMPANY_INCOME",
+          entityId: parsed.data.incomePublicId,
+          metadata: buildSafeCompanyFinanceAuditMetadata({
+            amountPaise,
+            category: parsed.data.sourceName,
+            transactionDate: parsed.data.incomeDate,
+          }),
+          ipAddress: ctx.ipAddress,
+          userAgent: ctx.userAgent,
+        },
+        tx,
+      );
+    });
+
+    revalidatePath("/company-finance");
+    revalidatePath("/");
+
+    return {
+      ok: true,
+      message: "Company income updated.",
+      data: {
+        income: {
+          publicId: parsed.data.incomePublicId,
+          sourceName: parsed.data.sourceName,
+          amountPaise,
+          incomeDate: parsed.data.incomeDate,
+          description: parsed.data.description,
+          notes: parsed.data.notes,
+          createdAt: target.createdAt.toISOString(),
+        },
+      },
+    };
+  } catch (error) {
+    return handleError<{ income: CompanyIncomeItemDto }>(error);
+  }
+}
+
+export async function deleteCompanyIncomeAction(
+  incomePublicId: string,
+): Promise<CompanyFinanceActionResult> {
+  try {
+    const actor = await requireMemberAccess();
+    if (!incomePublicId || incomePublicId.length !== 26) {
+      return { ok: false, error: "Invalid income identifier." };
+    }
+
+    const db = getDb();
+    const ctx = await getRequestContextFromHeaders();
+
+    const rows = await db
+      .select({
+        id: companyIncomes.id,
+        amountPaise: companyIncomes.amountPaise,
+        sourceName: companyIncomes.sourceName,
+        incomeDate: companyIncomes.incomeDate,
+      })
+      .from(companyIncomes)
+      .where(eq(companyIncomes.publicId, incomePublicId))
+      .limit(1);
+
+    const target = rows[0];
+    if (!target) {
+      return { ok: false, error: "Company income not found." };
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.delete(companyIncomes).where(eq(companyIncomes.id, target.id));
+
+      await writeSimplifiedAuditLog(
+        {
+          actorUserId: actor.id,
+          actorUsername: actor.username,
+          actorRole: actor.role,
+          action: AUDIT_ACTIONS.COMPANY_INCOME_VOIDED,
+          entityType: "COMPANY_INCOME",
+          entityId: incomePublicId,
+          metadata: buildSafeCompanyFinanceAuditMetadata({
+            amountPaise: target.amountPaise,
+            category: target.sourceName,
+            transactionDate: target.incomeDate,
+          }),
+          ipAddress: ctx.ipAddress,
+          userAgent: ctx.userAgent,
+        },
+        tx,
+      );
+    });
+
+    revalidatePath("/company-finance");
+    revalidatePath("/");
+
+    return { ok: true, message: "Company income deleted." };
   } catch (error) {
     return handleError(error);
   }

@@ -61,7 +61,7 @@ function createBlankGroup(index: number): ParsedCredentialGroup {
         id: nextManualId("field"),
         fieldName: "Password",
         fieldValue: "",
-        isSensitive: true,
+        isSensitive: false,
       },
     ],
     warnings: [],
@@ -279,13 +279,13 @@ export function CredentialPasteModal({
         <FormField
           label="Pasted Credential Text"
           htmlFor="paste-credentials-textarea"
+          info="Paste one or more platform blocks with Label: value lines or separate label/value lines (e.g. GitHub followed by Email: dev@example.com)."
         >
           <Textarea
             id="paste-credentials-textarea"
             rows={7}
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
-            placeholder={`GitHub\nEmail: dev@example.com\nUsername: example-user\nPassword: example-password\nLogin URL: https://github.com/login\n\nCloudinary\nEmail: dev@example.com\nAPI Key: dummy-api-key`}
             className="font-mono text-xs"
             disabled={isSaving}
           />
@@ -426,6 +426,7 @@ export function CredentialPasteModal({
                           <FormField
                             label="Credential Name"
                             htmlFor={`paste-name-${group.id}`}
+                            info="Platform or service name (e.g. GitHub, Stripe, TiDB)."
                             required
                           >
                             <Input
@@ -438,13 +439,13 @@ export function CredentialPasteModal({
                                   name: e.target.value,
                                 }))
                               }
-                              placeholder="e.g. GitHub, Stripe, TiDB"
                             />
                           </FormField>
 
                           <FormField
                             label="Login URL (optional)"
                             htmlFor={`paste-url-${group.id}`}
+                            info="Sign-in URL starting with http:// or https:// (e.g. https://example.com/login)."
                           >
                             <Input
                               id={`paste-url-${group.id}`}
@@ -457,7 +458,6 @@ export function CredentialPasteModal({
                                   loginUrl: e.target.value,
                                 }))
                               }
-                              placeholder="https://example.com/login"
                             />
                           </FormField>
                         </div>
@@ -504,7 +504,6 @@ export function CredentialPasteModal({
                                       fieldName: e.target.value,
                                     }))
                                   }
-                                  placeholder="Field name"
                                   aria-label="Field name"
                                   className="sm:w-1/3"
                                 />
@@ -519,7 +518,6 @@ export function CredentialPasteModal({
                                         fieldValue: e.target.value,
                                       }))
                                     }
-                                    placeholder="Field value"
                                     aria-label={`${field.fieldName || "Field"} value`}
                                     className="flex-1 font-mono text-xs"
                                   />

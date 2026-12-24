@@ -88,6 +88,7 @@ export async function createSimplifiedProjectAction(
         startDate: parsed.data.startDate,
         completionDate: parsed.data.completionDate,
         websiteUrl: parsed.data.websiteUrl,
+        bdaExecutiveName: parsed.data.bdaExecutiveName,
         contractAmountPaise,
         createdByUserId: actor.id,
       });
@@ -124,6 +125,7 @@ export async function createSimplifiedProjectAction(
           status: parsed.data.status,
           startDate: parsed.data.startDate,
           completionDate: parsed.data.completionDate,
+          bdaExecutiveName: parsed.data.bdaExecutiveName,
           contractAmountPaise,
           receivedPaise: 0,
           pendingPaise: contractAmountPaise,
@@ -177,6 +179,7 @@ export async function updateSimplifiedProjectAction(
           startDate: parsed.data.startDate,
           completionDate: parsed.data.completionDate,
           websiteUrl: parsed.data.websiteUrl,
+          bdaExecutiveName: parsed.data.bdaExecutiveName,
           contractAmountPaise,
         })
         .where(eq(projects.id, target.id));

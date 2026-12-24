@@ -76,7 +76,12 @@ export function LoginForm({
         </div>
       )}
 
-      <FormField label="Username" htmlFor="login-username" required>
+      <FormField
+        label="Username"
+        htmlFor="login-username"
+        info="Enter your assigned FEDONIX username (e.g. admin or rahul.k)."
+        required
+      >
         <div className="relative">
           <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
           <Input
@@ -89,13 +94,17 @@ export function LoginForm({
             required
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="Enter your team username"
             className="pl-10"
           />
         </div>
       </FormField>
 
-      <FormField label="Password" htmlFor="login-password" required>
+      <FormField
+        label="Password"
+        htmlFor="login-password"
+        info="Enter your internal account password."
+        required
+      >
         <PasswordInput
           id="login-password"
           name="password"
@@ -103,7 +112,6 @@ export function LoginForm({
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="Enter your password"
           leftIcon={
             <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
           }

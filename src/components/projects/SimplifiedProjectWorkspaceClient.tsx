@@ -123,6 +123,7 @@ export function SimplifiedProjectWorkspaceClient({
   const [ovStart, setOvStart] = useState(project.startDate ?? "");
   const [ovEnd, setOvEnd] = useState(project.completionDate ?? "");
   const [ovUrl, setOvUrl] = useState(project.websiteUrl ?? "");
+  const [ovBda, setOvBda] = useState(project.bdaExecutiveName ?? "");
   const [ovContract, setOvContract] = useState(
     paiseToInputString(project.contractAmountPaise),
   );
@@ -176,6 +177,7 @@ export function SimplifiedProjectWorkspaceClient({
         startDate: ovStart,
         completionDate: ovEnd,
         websiteUrl: ovUrl,
+        bdaExecutiveName: ovBda,
         contractAmountInr: ovContract,
         description: ovDesc,
       });
@@ -190,6 +192,7 @@ export function SimplifiedProjectWorkspaceClient({
         startDate: ovStart || null,
         completionDate: ovEnd || null,
         websiteUrl: ovUrl || null,
+        bdaExecutiveName: ovBda.trim() || null,
         description: ovDesc || null,
         contractAmountPaise: res.data!.contractAmountPaise,
       }));
@@ -571,7 +574,12 @@ export function SimplifiedProjectWorkspaceClient({
             {editingOverview ? (
               <form onSubmit={handleSaveOverview} className="space-y-4">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <FormField label="Project Name" htmlFor="ov-name" required>
+                  <FormField
+                    label="Project Name"
+                    htmlFor="ov-name"
+                    info="Enter the project or client engagement title (e.g. Fedonix Website Redesign)."
+                    required
+                  >
                     <Input
                       id="ov-name"
                       value={ovName}
@@ -579,7 +587,11 @@ export function SimplifiedProjectWorkspaceClient({
                       required
                     />
                   </FormField>
-                  <FormField label="Status" htmlFor="ov-status">
+                  <FormField
+                    label="Status"
+                    htmlFor="ov-status"
+                    info="Select the current project status (e.g. ACTIVE, PLANNING, COMPLETED)."
+                  >
                     <select
                       id="ov-status"
                       value={ovStatus}
@@ -595,7 +607,33 @@ export function SimplifiedProjectWorkspaceClient({
                       ))}
                     </select>
                   </FormField>
-                  <FormField label="Start Date" htmlFor="ov-start">
+                  <FormField
+                    label="BDA Executive Name"
+                    htmlFor="ov-bda"
+                    info="Business Development Executive who closed this project for commission tracking (e.g. Rahul Sharma)."
+                  >
+                    <Input
+                      id="ov-bda"
+                      value={ovBda}
+                      onChange={(e) => setOvBda(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField
+                    label="Contract Amount (INR)"
+                    htmlFor="ov-contract"
+                    info="Total agreed project value in INR (e.g. 50000 or 25000.50)."
+                  >
+                    <Input
+                      id="ov-contract"
+                      value={ovContract}
+                      onChange={(e) => setOvContract(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField
+                    label="Start Date"
+                    htmlFor="ov-start"
+                    info="Project kickoff date in YYYY-MM-DD format."
+                  >
                     <Input
                       id="ov-start"
                       type="date"
@@ -603,7 +641,11 @@ export function SimplifiedProjectWorkspaceClient({
                       onChange={(e) => setOvStart(e.target.value)}
                     />
                   </FormField>
-                  <FormField label="Completion Date" htmlFor="ov-end">
+                  <FormField
+                    label="Completion Date"
+                    htmlFor="ov-end"
+                    info="Expected or actual delivery date in YYYY-MM-DD format."
+                  >
                     <Input
                       id="ov-end"
                       type="date"
@@ -611,14 +653,11 @@ export function SimplifiedProjectWorkspaceClient({
                       onChange={(e) => setOvEnd(e.target.value)}
                     />
                   </FormField>
-                  <FormField label="Contract Amount (INR)" htmlFor="ov-contract">
-                    <Input
-                      id="ov-contract"
-                      value={ovContract}
-                      onChange={(e) => setOvContract(e.target.value)}
-                    />
-                  </FormField>
-                  <FormField label="Website URL" htmlFor="ov-url">
+                  <FormField
+                    label="Website URL"
+                    htmlFor="ov-url"
+                    info="Live website or staging URL starting with http:// or https:// (e.g. https://example.com)."
+                  >
                     <Input
                       id="ov-url"
                       type="url"
@@ -627,7 +666,11 @@ export function SimplifiedProjectWorkspaceClient({
                     />
                   </FormField>
                 </div>
-                <FormField label="Description" htmlFor="ov-desc">
+                <FormField
+                  label="Description"
+                  htmlFor="ov-desc"
+                  info="Optional scope summary, deliverables, or internal notes (e.g. E-commerce site with Razorpay integration)."
+                >
                   <textarea
                     id="ov-desc"
                     rows={3}
@@ -646,6 +689,12 @@ export function SimplifiedProjectWorkspaceClient({
                   <p className="text-xs text-text-muted">Status</p>
                   <p className="mt-1 font-medium text-text-primary">
                     {project.status}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-text-muted">BDA Executive</p>
+                  <p className="mt-1 font-medium text-text-primary">
+                    {project.bdaExecutiveName ?? "—"}
                   </p>
                 </div>
                 <div>
@@ -714,23 +763,31 @@ export function SimplifiedProjectWorkspaceClient({
                 className="flex flex-col gap-3 sm:flex-row sm:items-end"
               >
                 <div className="sm:w-1/3">
-                  <FormField label="Field Name" htmlFor="cf-name" required>
+                  <FormField
+                    label="Field Name"
+                    htmlFor="cf-name"
+                    info="Custom attribute label (e.g. Hosting, Technology, Domain)."
+                    required
+                  >
                     <Input
                       id="cf-name"
                       value={newFieldName}
                       onChange={(e) => setNewFieldName(e.target.value)}
-                      placeholder="e.g. Hosting"
                       required
                     />
                   </FormField>
                 </div>
                 <div className="flex-1">
-                  <FormField label="Field Value" htmlFor="cf-value" required>
+                  <FormField
+                    label="Field Value"
+                    htmlFor="cf-value"
+                    info="Value for this custom field (e.g. Vercel, Next.js, example.com)."
+                    required
+                  >
                     <Input
                       id="cf-value"
                       value={newFieldValue}
                       onChange={(e) => setNewFieldValue(e.target.value)}
-                      placeholder="e.g. Vercel"
                       required
                     />
                   </FormField>
@@ -961,16 +1018,25 @@ export function SimplifiedProjectWorkspaceClient({
                   className="space-y-3 rounded-lg border border-brand-primary/40 bg-bg-canvas p-4"
                 >
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <FormField label="Amount (INR)" htmlFor="pay-amt" required>
+                    <FormField
+                      label="Amount (INR)"
+                      htmlFor="pay-amt"
+                      info="Payment received in INR (e.g. 15000 or 15000.00)."
+                      required
+                    >
                       <Input
                         id="pay-amt"
                         value={payAmount}
                         onChange={(e) => setPayAmount(e.target.value)}
-                        placeholder="15000.00"
                         required
                       />
                     </FormField>
-                    <FormField label="Date" htmlFor="pay-date" required>
+                    <FormField
+                      label="Date"
+                      htmlFor="pay-date"
+                      info="Date the payment was received."
+                      required
+                    >
                       <Input
                         id="pay-date"
                         type="date"
@@ -979,30 +1045,39 @@ export function SimplifiedProjectWorkspaceClient({
                         required
                       />
                     </FormField>
-                    <FormField label="Method" htmlFor="pay-method">
+                    <FormField
+                      label="Method"
+                      htmlFor="pay-method"
+                      info="Payment mode used (e.g. UPI, Bank Transfer, NEFT, Cash)."
+                    >
                       <Input
                         id="pay-method"
                         value={payMethod}
                         onChange={(e) => setPayMethod(e.target.value)}
-                        placeholder="UPI / Bank Transfer"
                       />
                     </FormField>
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <FormField label="Reference" htmlFor="pay-ref">
+                    <FormField
+                      label="Reference"
+                      htmlFor="pay-ref"
+                      info="Optional transaction UTR, cheque, or reference number (e.g. UTR4123456789)."
+                    >
                       <Input
                         id="pay-ref"
                         value={payRef}
                         onChange={(e) => setPayRef(e.target.value)}
-                        placeholder="Optional UTR / ref"
                       />
                     </FormField>
-                    <FormField label="Description" htmlFor="pay-desc">
+                    <FormField
+                      label="Description"
+                      htmlFor="pay-desc"
+                      info="Milestone or note for this payment (e.g. Advance or Milestone 1)."
+                    >
                       <Input
                         id="pay-desc"
                         value={payDesc}
                         onChange={(e) => setPayDesc(e.target.value)}
-                        placeholder="Advance / Milestone 1"
                       />
                     </FormField>
                   </div>
@@ -1140,26 +1215,35 @@ export function SimplifiedProjectWorkspaceClient({
                     <FormField
                       label="Description"
                       htmlFor="exp-desc"
+                      info="What this expense was for (e.g. BDA commission or Domain renewal)."
                       required
                     >
                       <Input
                         id="exp-desc"
                         value={expDesc}
                         onChange={(e) => setExpDesc(e.target.value)}
-                        placeholder="Referral commission / Domain renewal"
                         required
                       />
                     </FormField>
-                    <FormField label="Amount (INR)" htmlFor="exp-amt" required>
+                    <FormField
+                      label="Amount (INR)"
+                      htmlFor="exp-amt"
+                      info="Expense amount in INR (e.g. 2500 or 2500.00)."
+                      required
+                    >
                       <Input
                         id="exp-amt"
                         value={expAmount}
                         onChange={(e) => setExpAmount(e.target.value)}
-                        placeholder="2500.00"
                         required
                       />
                     </FormField>
-                    <FormField label="Category" htmlFor="exp-cat" required>
+                    <FormField
+                      label="Category"
+                      htmlFor="exp-cat"
+                      info="Expense category (e.g. Commission, Domain / Hosting, Software / API)."
+                      required
+                    >
                       <select
                         id="exp-cat"
                         value={expCategory}
@@ -1178,15 +1262,20 @@ export function SimplifiedProjectWorkspaceClient({
                     <FormField
                       label="Recipient (optional)"
                       htmlFor="exp-recipient"
+                      info="Person or vendor paid (e.g. BDA Executive or Hostinger)."
                     >
                       <Input
                         id="exp-recipient"
                         value={expRecipient}
                         onChange={(e) => setExpRecipient(e.target.value)}
-                        placeholder="Partner / Vendor name"
                       />
                     </FormField>
-                    <FormField label="Date" htmlFor="exp-date" required>
+                    <FormField
+                      label="Date"
+                      htmlFor="exp-date"
+                      info="Date the expense occurred."
+                      required
+                    >
                       <Input
                         id="exp-date"
                         type="date"
@@ -1195,12 +1284,15 @@ export function SimplifiedProjectWorkspaceClient({
                         required
                       />
                     </FormField>
-                    <FormField label="Notes (optional)" htmlFor="exp-notes">
+                    <FormField
+                      label="Notes (optional)"
+                      htmlFor="exp-notes"
+                      info="Any extra context or invoice reference."
+                    >
                       <Input
                         id="exp-notes"
                         value={expNotes}
                         onChange={(e) => setExpNotes(e.target.value)}
-                        placeholder="Additional notes"
                       />
                     </FormField>
                   </div>

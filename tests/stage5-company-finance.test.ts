@@ -3,7 +3,10 @@ import {
   calculateCompanyFinanceSummary,
   getMonthDateBounds,
 } from "@/lib/money-simplified";
-import { createCompanyExpenseSchema } from "@/lib/validators/simplified-company-finance";
+import {
+  createCompanyExpenseSchema,
+  createCompanyIncomeSchema,
+} from "@/lib/validators/simplified-company-finance";
 import { assertMemberAccess } from "@/server/auth/guards";
 import type { AuthenticatedUser } from "@/server/auth/session";
 
@@ -21,6 +24,19 @@ describe("Stage 5 — Company Finance Calculations & Date Bounds", () => {
     expect(summary.companyExpensesPaise).toBe(85_000_00);
     expect(summary.salariesPaidPaise).toBe(60_000_00);
     expect(summary.companyNetCashMovementPaise).toBe(120_000_00);
+  });
+
+  it("includes non-project company income in net cash movement", () => {
+    const summary = calculateCompanyFinanceSummary({
+      projectIncomePaise: 100_000_00,
+      companyIncomePaise: 50_000_00,
+      projectExpensesPaise: 20_000_00,
+      companyExpensesPaise: 30_000_00,
+      salariesPaidPaise: 20_000_00,
+    });
+
+    expect(summary.companyIncomePaise).toBe(50_000_00);
+    expect(summary.companyNetCashMovementPaise).toBe(100_000_00);
   });
 
   it("handles negative net cash movement without clamping", () => {
@@ -62,6 +78,26 @@ describe("Stage 5 — Validators & Access Control", () => {
       customFields: [{ name: "Mode", value: "NEFT" }],
     });
     expect(valid.success).toBe(true);
+  });
+
+  it("validates non-project company income input", () => {
+    expect(
+      createCompanyIncomeSchema.safeParse({
+        sourceName: "Consulting",
+        amountInr: "25000.00",
+        incomeDate: "2026-12-24",
+        description: "Advisory retainer",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createCompanyIncomeSchema.safeParse({
+        sourceName: "",
+        amountInr: "0",
+        incomeDate: "2026-12-24",
+        description: "Invalid",
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects invalid amounts, dates, salary months, and category IDs", () => {

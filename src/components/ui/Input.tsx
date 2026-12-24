@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes, ReactNode } from "react";
+import { FieldInfoButton } from "@/components/ui/FieldInfoButton";
 
 export function Input({
   className = "",
@@ -16,6 +17,7 @@ export function FormField({
   label,
   htmlFor,
   hint,
+  info,
   error,
   required,
   children,
@@ -23,19 +25,23 @@ export function FormField({
   label: string;
   htmlFor?: string;
   hint?: string;
+  info?: string;
   error?: string;
   required?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label
-        htmlFor={htmlFor}
-        className="text-xs font-medium text-text-secondary"
-      >
-        {label}
-        {required && <span className="ml-0.5 text-status-danger">*</span>}
-      </label>
+      <div className="flex items-center gap-1.5">
+        <label
+          htmlFor={htmlFor}
+          className="text-xs font-medium text-text-secondary"
+        >
+          {label}
+          {required && <span className="ml-0.5 text-status-danger">*</span>}
+        </label>
+        {info && <FieldInfoButton info={info} label={label} />}
+      </div>
       {children}
       {hint && !error && <p className="text-xs text-text-muted">{hint}</p>}
       {error && (

@@ -107,3 +107,32 @@ export const toggleExpenseCategorySchema = z.object({
   categoryPublicId: z.string().length(26, "Invalid category identifier."),
   isActive: z.boolean(),
 });
+
+export const createCompanyIncomeSchema = z.object({
+  sourceName: z
+    .string()
+    .trim()
+    .min(1, "Income source is required.")
+    .max(120, "Income source must be at most 120 characters."),
+  amountInr: positiveInrSchema,
+  incomeDate: z.string().trim().refine(isValidCalendarDate, {
+    message: "Transaction date must be a valid YYYY-MM-DD date.",
+  }),
+  description: z
+    .string()
+    .trim()
+    .min(1, "Description is required.")
+    .max(500, "Description must be at most 500 characters."),
+  notes: optionalText(2000),
+  idempotencyKey: z
+    .string()
+    .trim()
+    .max(64)
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.length > 0 ? v : null)),
+});
+
+export const updateCompanyIncomeSchema = createCompanyIncomeSchema.extend({
+  incomePublicId: z.string().length(26, "Invalid income identifier."),
+});

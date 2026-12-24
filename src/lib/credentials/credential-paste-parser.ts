@@ -295,9 +295,6 @@ const URL_SCHEMES = new Set([
   "jdbc",
 ]);
 
-const SENSITIVE_KEYWORD_REGEX =
-  /\b(password|passwd|pwd|pass|secret|token|pin|passcode|passphrase|private|key)\b/i;
-
 const SEPARATOR_LINE_REGEX = /^[-=*_]{3,}$/;
 const HTTP_URL_REGEX = /^https?:\/\/[^\s]+$/i;
 const EMAIL_ONLY_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -346,8 +343,7 @@ function resolveLabelSpec(rawLabel: string, value?: string): LabelSpec {
 
   return {
     normalized: trimmed,
-    isSensitive:
-      SENSITIVE_KEYWORD_REGEX.test(trimmed) && !/\bpublic\b/i.test(trimmed),
+    isSensitive: false,
     kind: "field",
   };
 }
@@ -613,7 +609,7 @@ function parseRawGroup(raw: RawGroup, index: number): ParsedCredentialGroup {
           id: nextId("field"),
           fieldName: spec.normalized,
           fieldValue: value,
-          isSensitive: spec.isSensitive,
+          isSensitive: false,
         });
       }
       continue;
@@ -655,7 +651,7 @@ function parseRawGroup(raw: RawGroup, index: number): ParsedCredentialGroup {
             id: nextId("field"),
             fieldName: spec.normalized,
             fieldValue: nextLine,
-            isSensitive: spec.isSensitive,
+            isSensitive: false,
           });
         }
         i += 1;

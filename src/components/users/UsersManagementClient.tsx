@@ -161,13 +161,13 @@ export function UsersManagementClient({
                 <FormField
                   label="New Password (min 12 chars, upper/lower/number)"
                   htmlFor="reset-password-input"
+                  info="Use at least 12 characters with uppercase, lowercase, and a number (e.g. FedonixTeam#2026)."
                   required
                 >
                   <PasswordInput
                     id="reset-password-input"
                     value={resetPassword}
                     onChange={(e) => setResetPassword(e.target.value)}
-                    placeholder="Enter strong new password"
                     autoComplete="new-password"
                     required
                   />
@@ -283,22 +283,30 @@ export function UsersManagementClient({
           </CardHeader>
           <CardContent>
             <form onSubmit={handleCreateUser} className="space-y-4">
-              <FormField label="Username" htmlFor="new-username" required>
+              <FormField
+                label="Username"
+                htmlFor="new-username"
+                info="Unique lowercase login handle without spaces (e.g. rahul.k)."
+                required
+              >
                 <Input
                   id="new-username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="e.g. rahul.k"
                   required
                 />
               </FormField>
 
-              <FormField label="Display Name" htmlFor="new-display-name" required>
+              <FormField
+                label="Display Name"
+                htmlFor="new-display-name"
+                info="Full name shown across the workspace (e.g. Rahul Kumar)."
+                required
+              >
                 <Input
                   id="new-display-name"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="e.g. Rahul Kumar"
                   required
                 />
               </FormField>
@@ -306,19 +314,23 @@ export function UsersManagementClient({
               <FormField
                 label="Initial Password (12+ chars, upper/lower/number)"
                 htmlFor="new-password"
+                info="Set a strong initial password with 12+ characters, uppercase, lowercase, and a number."
                 required
               >
                 <PasswordInput
                   id="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Set strong initial password"
                   autoComplete="new-password"
                   required
                 />
               </FormField>
 
-              <FormField label="Role" htmlFor="new-role">
+              <FormField
+                label="Role"
+                htmlFor="new-role"
+                info="MEMBER has workspace access; SUPER_ADMIN can also manage users."
+              >
                 <select
                   id="new-role"
                   value={role}
