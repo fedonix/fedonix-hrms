@@ -51,6 +51,7 @@ import {
   CardTitle,
 } from "@/components/ui/Card";
 import { FormField, Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { HandoverNoteModal } from "@/components/projects/HandoverNoteModal";
 import { ProjectCredentialsSection } from "@/components/projects/ProjectCredentialsSection";
@@ -131,6 +132,7 @@ export function SimplifiedProjectWorkspaceClient({
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   // Custom field state
+  const [showAddFieldModal, setShowAddFieldModal] = useState(false);
   const [newFieldName, setNewFieldName] = useState("");
   const [newFieldValue, setNewFieldValue] = useState("");
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
@@ -231,6 +233,7 @@ export function SimplifiedProjectWorkspaceClient({
       setCustomFields((prev) => [...prev, res.data!.field]);
       setNewFieldName("");
       setNewFieldValue("");
+      setShowAddFieldModal(false);
       setFeedback({ type: "ok", text: "Custom field added." });
     });
   }
@@ -571,7 +574,12 @@ export function SimplifiedProjectWorkspaceClient({
               </div>
             )}
 
-            {editingOverview ? (
+            <Modal
+              open={editingOverview}
+              onClose={() => setEditingOverview(false)}
+              title="Edit Project Details"
+              size="lg"
+            >
               <form onSubmit={handleSaveOverview} className="space-y-4">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormField
@@ -679,12 +687,22 @@ export function SimplifiedProjectWorkspaceClient({
                     className="w-full rounded-lg border border-border-subtle bg-bg-canvas px-3 py-2 text-sm text-text-primary"
                   />
                 </FormField>
-                <Button type="submit" loading={isPending}>
-                  Save Overview
-                </Button>
+                <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setEditingOverview(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" loading={isPending}>
+                    Save Overview
+                  </Button>
+                </div>
               </form>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 text-sm">
+            </Modal>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 text-sm">
                 <div>
                   <p className="text-xs text-text-muted">Status</p>
                   <p className="mt-1 font-medium text-text-primary">
@@ -738,7 +756,6 @@ export function SimplifiedProjectWorkspaceClient({
                   </p>
                 </div>
               </div>
-            )}
           </CardContent>
         </Card>
       )}
@@ -746,59 +763,114 @@ export function SimplifiedProjectWorkspaceClient({
       {/* 2. CUSTOM FIELDS TAB */}
       {activeTab === "fields" && (
         <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
                 <Layers className="h-4 w-4 text-brand-accent" />
-                Add Custom Field
-              </CardTitle>
-              <CardDescription>
-                Add any project-specific key/value pairs (e.g., Technology:
-                Next.js, Hosting: Vercel, Domain: example.com).
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form
-                onSubmit={handleAddField}
-                className="flex flex-col gap-3 sm:flex-row sm:items-end"
+                Custom Fields ({customFields.length})
+              </h3>
+              <p className="text-xs text-text-muted">
+                Project-specific key/value pairs (e.g., Technology: Next.js,
+                Hosting: Vercel).
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setShowAddFieldModal(true)}
+            >
+              <Plus className="h-4 w-4" />
+              Add Custom Field
+            </Button>
+          </div>
+
+          <Modal
+            open={showAddFieldModal}
+            onClose={() => setShowAddFieldModal(false)}
+            title="Add Custom Field"
+            description="Add any project-specific key/value pair (e.g., Technology: Next.js, Hosting: Vercel, Domain: example.com)."
+            size="md"
+          >
+            <form onSubmit={handleAddField} className="space-y-4">
+              <FormField
+                label="Field Name"
+                htmlFor="cf-name"
+                info="Custom attribute label (e.g. Hosting, Technology, Domain)."
+                required
               >
-                <div className="sm:w-1/3">
-                  <FormField
-                    label="Field Name"
-                    htmlFor="cf-name"
-                    info="Custom attribute label (e.g. Hosting, Technology, Domain)."
-                    required
-                  >
-                    <Input
-                      id="cf-name"
-                      value={newFieldName}
-                      onChange={(e) => setNewFieldName(e.target.value)}
-                      required
-                    />
-                  </FormField>
-                </div>
-                <div className="flex-1">
-                  <FormField
-                    label="Field Value"
-                    htmlFor="cf-value"
-                    info="Value for this custom field (e.g. Vercel, Next.js, example.com)."
-                    required
-                  >
-                    <Input
-                      id="cf-value"
-                      value={newFieldValue}
-                      onChange={(e) => setNewFieldValue(e.target.value)}
-                      required
-                    />
-                  </FormField>
-                </div>
+                <Input
+                  id="cf-name"
+                  value={newFieldName}
+                  onChange={(e) => setNewFieldName(e.target.value)}
+                  required
+                />
+              </FormField>
+              <FormField
+                label="Field Value"
+                htmlFor="cf-value"
+                info="Value for this custom field (e.g. Vercel, Next.js, example.com)."
+                required
+              >
+                <Input
+                  id="cf-value"
+                  value={newFieldValue}
+                  onChange={(e) => setNewFieldValue(e.target.value)}
+                  required
+                />
+              </FormField>
+              <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setShowAddFieldModal(false)}
+                >
+                  Cancel
+                </Button>
                 <Button type="submit" loading={isPending}>
                   <Plus className="h-4 w-4" />
                   Add Field
                 </Button>
-              </form>
-            </CardContent>
-          </Card>
+              </div>
+            </form>
+          </Modal>
+
+          <Modal
+            open={Boolean(editingFieldId)}
+            onClose={() => setEditingFieldId(null)}
+            title="Edit Custom Field"
+            size="sm"
+          >
+            <form onSubmit={handleSaveField} className="space-y-4">
+              <FormField label="Field Name" htmlFor="edit-cf-name" required>
+                <Input
+                  id="edit-cf-name"
+                  value={editFieldName}
+                  onChange={(e) => setEditFieldName(e.target.value)}
+                  required
+                />
+              </FormField>
+              <FormField label="Field Value" htmlFor="edit-cf-value" required>
+                <Input
+                  id="edit-cf-value"
+                  value={editFieldValue}
+                  onChange={(e) => setEditFieldValue(e.target.value)}
+                  required
+                />
+              </FormField>
+              <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setEditingFieldId(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" loading={isPending}>
+                  Save
+                </Button>
+              </div>
+            </form>
+          </Modal>
 
           <Card>
             <CardContent className="p-4 space-y-2">
@@ -807,40 +879,7 @@ export function SimplifiedProjectWorkspaceClient({
                   No custom fields added yet.
                 </p>
               ) : (
-                customFields.map((f) =>
-                  editingFieldId === f.publicId ? (
-                    <form
-                      key={f.publicId}
-                      onSubmit={handleSaveField}
-                      className="flex flex-col gap-2 rounded-lg border border-brand-primary/40 bg-bg-canvas p-3 sm:flex-row sm:items-center"
-                    >
-                      <Input
-                        value={editFieldName}
-                        onChange={(e) => setEditFieldName(e.target.value)}
-                        className="sm:w-1/3"
-                        required
-                      />
-                      <Input
-                        value={editFieldValue}
-                        onChange={(e) => setEditFieldValue(e.target.value)}
-                        className="flex-1"
-                        required
-                      />
-                      <div className="flex gap-2">
-                        <Button type="submit" size="sm" loading={isPending}>
-                          Save
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => setEditingFieldId(null)}
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                    </form>
-                  ) : (
+                customFields.map((f) => (
                     <div
                       key={f.publicId}
                       className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-bg-canvas/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
@@ -877,8 +916,7 @@ export function SimplifiedProjectWorkspaceClient({
                         </Button>
                       </div>
                     </div>
-                  ),
-                )
+                ))
               )}
             </CardContent>
           </Card>
@@ -1012,12 +1050,16 @@ export function SimplifiedProjectWorkspaceClient({
               </Button>
             </CardHeader>
             <CardContent className="space-y-4">
-              {paymentFormMode && (
-                <form
-                  onSubmit={handlePaymentSubmit}
-                  className="space-y-3 rounded-lg border border-brand-primary/40 bg-bg-canvas p-4"
-                >
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Modal
+                open={Boolean(paymentFormMode)}
+                onClose={() => setPaymentFormMode(null)}
+                title={
+                  paymentFormMode === "add" ? "Record Payment" : "Edit Payment"
+                }
+                size="md"
+              >
+                <form onSubmit={handlePaymentSubmit} className="space-y-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <FormField
                       label="Amount (INR)"
                       htmlFor="pay-amt"
@@ -1045,6 +1087,8 @@ export function SimplifiedProjectWorkspaceClient({
                         required
                       />
                     </FormField>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <FormField
                       label="Method"
                       htmlFor="pay-method"
@@ -1056,8 +1100,6 @@ export function SimplifiedProjectWorkspaceClient({
                         onChange={(e) => setPayMethod(e.target.value)}
                       />
                     </FormField>
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <FormField
                       label="Reference"
                       htmlFor="pay-ref"
@@ -1069,35 +1111,34 @@ export function SimplifiedProjectWorkspaceClient({
                         onChange={(e) => setPayRef(e.target.value)}
                       />
                     </FormField>
-                    <FormField
-                      label="Description"
-                      htmlFor="pay-desc"
-                      info="Milestone or note for this payment (e.g. Advance or Milestone 1)."
-                    >
-                      <Input
-                        id="pay-desc"
-                        value={payDesc}
-                        onChange={(e) => setPayDesc(e.target.value)}
-                      />
-                    </FormField>
                   </div>
-                  <div className="flex gap-2">
-                    <Button type="submit" size="sm" loading={isPending}>
-                      {paymentFormMode === "add"
-                        ? "Record Payment"
-                        : "Save Payment"}
-                    </Button>
+                  <FormField
+                    label="Description"
+                    htmlFor="pay-desc"
+                    info="Milestone or note for this payment (e.g. Advance or Milestone 1)."
+                  >
+                    <Input
+                      id="pay-desc"
+                      value={payDesc}
+                      onChange={(e) => setPayDesc(e.target.value)}
+                    />
+                  </FormField>
+                  <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
                     <Button
                       type="button"
-                      size="sm"
                       variant="secondary"
                       onClick={() => setPaymentFormMode(null)}
                     >
                       Cancel
                     </Button>
+                    <Button type="submit" loading={isPending}>
+                      {paymentFormMode === "add"
+                        ? "Record Payment"
+                        : "Save Payment"}
+                    </Button>
                   </div>
                 </form>
-              )}
+              </Modal>
 
               {deletePaymentId && (
                 <div className="flex items-center justify-between rounded-lg border border-status-danger/40 bg-bg-canvas p-3 text-sm">
@@ -1206,11 +1247,15 @@ export function SimplifiedProjectWorkspaceClient({
               </Button>
             </CardHeader>
             <CardContent className="space-y-4">
-              {expenseFormMode && (
-                <form
-                  onSubmit={handleExpenseSubmit}
-                  className="space-y-3 rounded-lg border border-brand-primary/40 bg-bg-canvas p-4"
-                >
+              <Modal
+                open={Boolean(expenseFormMode)}
+                onClose={() => setExpenseFormMode(null)}
+                title={
+                  expenseFormMode === "add" ? "Record Expense" : "Edit Expense"
+                }
+                size="lg"
+              >
+                <form onSubmit={handleExpenseSubmit} className="space-y-4">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <FormField
                       label="Description"
@@ -1296,23 +1341,22 @@ export function SimplifiedProjectWorkspaceClient({
                       />
                     </FormField>
                   </div>
-                  <div className="flex gap-2">
-                    <Button type="submit" size="sm" loading={isPending}>
-                      {expenseFormMode === "add"
-                        ? "Record Expense"
-                        : "Save Expense"}
-                    </Button>
+                  <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
                     <Button
                       type="button"
-                      size="sm"
                       variant="secondary"
                       onClick={() => setExpenseFormMode(null)}
                     >
                       Cancel
                     </Button>
+                    <Button type="submit" loading={isPending}>
+                      {expenseFormMode === "add"
+                        ? "Record Expense"
+                        : "Save Expense"}
+                    </Button>
                   </div>
                 </form>
-              )}
+              </Modal>
 
               {deleteExpenseId && (
                 <div className="flex items-center justify-between rounded-lg border border-status-danger/40 bg-bg-canvas p-3 text-sm">

@@ -28,11 +28,11 @@ import { Button } from "@/components/ui/Button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/Card";
 import { FormField, Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 
 interface DraftField {
   publicId: string | null;
@@ -302,19 +302,14 @@ export function ProjectCredentialsSection({
         </div>
       </div>
 
-      {formMode && (
-        <Card className="border-brand-primary/40">
-          <CardHeader>
-            <CardTitle className="text-base">
-              {formMode === "add" ? "Add Credential" : "Edit Credential"}
-            </CardTitle>
-            <CardDescription>
-              Add any fields needed (e.g., Username, Email, Password, PIN, API
-              Key, Recovery Email).
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSaveCredential} className="space-y-4">
+      <Modal
+        open={Boolean(formMode)}
+        onClose={() => setFormMode(null)}
+        title={formMode === "add" ? "Add Credential" : "Edit Credential"}
+        description="Add any fields needed (e.g., Username, Email, Password, PIN, API Key, Recovery Email)."
+        size="lg"
+      >
+        <form onSubmit={handleSaveCredential} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <FormField
                   label="Credential Name"
@@ -446,10 +441,7 @@ export function ProjectCredentialsSection({
                 ))}
               </div>
 
-              <div className="flex gap-2">
-                <Button type="submit" loading={isPending}>
-                  {formMode === "add" ? "Save Credential" : "Update Credential"}
-                </Button>
+              <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
                 <Button
                   type="button"
                   variant="secondary"
@@ -457,11 +449,12 @@ export function ProjectCredentialsSection({
                 >
                   Cancel
                 </Button>
+                <Button type="submit" loading={isPending}>
+                  {formMode === "add" ? "Save Credential" : "Update Credential"}
+                </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
-      )}
+      </Modal>
 
       {deleteId && (
         <div className="flex flex-col gap-2 rounded-lg border border-status-danger/40 bg-bg-canvas p-3 text-sm sm:flex-row sm:items-center sm:justify-between">

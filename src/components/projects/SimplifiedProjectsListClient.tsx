@@ -16,8 +16,9 @@ import {
 import type { SimplifiedProjectListItem } from "@/server/queries/simplified-projects";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardContent } from "@/components/ui/Card";
 import { FormField, Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 
 const STATUS_TONE: Record<
   SimplifiedProjectStatus,
@@ -240,18 +241,18 @@ export function SimplifiedProjectsListClient({
         </Button>
       </div>
 
-      {/* Create/Edit Modal Card */}
-      {modalMode && (
-        <Card className="border-brand-primary/40">
-          <CardHeader>
-            <CardTitle className="text-base">
-              {modalMode === "create"
-                ? "Create Project"
-                : `Edit Project: ${editingProject?.name}`}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
+      {/* Create/Edit Modal */}
+      <Modal
+        open={Boolean(modalMode)}
+        onClose={() => setModalMode(null)}
+        title={
+          modalMode === "create"
+            ? "Create Project"
+            : `Edit Project: ${editingProject?.name ?? ""}`
+        }
+        size="lg"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <FormField
                   label="Project Name"
@@ -366,10 +367,7 @@ export function SimplifiedProjectsListClient({
                 />
               </FormField>
 
-              <div className="flex gap-2">
-                <Button type="submit" loading={isPending}>
-                  {modalMode === "create" ? "Create Project" : "Save Changes"}
-                </Button>
+              <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
                 <Button
                   type="button"
                   variant="secondary"
@@ -377,42 +375,46 @@ export function SimplifiedProjectsListClient({
                 >
                   Cancel
                 </Button>
+                <Button type="submit" loading={isPending}>
+                  {modalMode === "create" ? "Create Project" : "Save Changes"}
+                </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
-      )}
+      </Modal>
 
-      {/* Archive Confirmation */}
-      {archiveTarget && (
-        <Card className="border-status-warning/40">
-          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-text-primary">
-              Archive project <strong>{archiveTarget.name}</strong>? Its data
-              and finance history will be preserved.
-            </p>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="danger"
-                size="sm"
-                loading={isPending}
-                onClick={handleConfirmArchive}
-              >
-                Confirm Archive
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setArchiveTarget(null)}
-              >
-                Cancel
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {/* Archive Confirmation Modal */}
+      <Modal
+        open={Boolean(archiveTarget)}
+        onClose={() => setArchiveTarget(null)}
+        title="Archive Project"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-text-primary">
+            Archive project <strong>{archiveTarget?.name}</strong>? Its data and
+            finance history will be preserved.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setArchiveTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              loading={isPending}
+              onClick={handleConfirmArchive}
+            >
+              Confirm Archive
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Projects List */}
       {filteredProjects.length === 0 ? (

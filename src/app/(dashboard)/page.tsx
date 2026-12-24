@@ -18,7 +18,7 @@ import {
   CardTitle,
 } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { DashboardCommissionCard } from "@/components/dashboard/DashboardCommissionCard";
+import { QuickAddCommissionButton } from "@/components/dashboard/QuickAddCommissionButton";
 import { QuickAddExpenseButton } from "@/components/dashboard/QuickAddExpenseButton";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +39,11 @@ export default async function DashboardPage() {
         }
         actions={
           <div className="flex flex-wrap gap-2">
+            <QuickAddCommissionButton
+              projects={data.quickProjects}
+              activeMembers={data.activeMembers}
+              bdaExecutives={data.bdaExecutives}
+            />
             <QuickAddExpenseButton
               projects={data.quickProjects}
               activeMembers={data.activeMembers}
@@ -167,13 +172,6 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
       </div>
-
-      {/* Quick Add BD Commission */}
-      <DashboardCommissionCard
-        projects={data.quickProjects}
-        activeMembers={data.activeMembers}
-        bdaExecutives={data.bdaExecutives}
-      />
 
       {/* Recent Projects & Recent Transactions */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

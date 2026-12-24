@@ -40,6 +40,7 @@ import {
   CardTitle,
 } from "@/components/ui/Card";
 import { FormField, Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 
 type FinanceTab = "expenses" | "income" | "history" | "monthly" | "categories";
 
@@ -113,6 +114,7 @@ export function SimplifiedCompanyFinanceClient({
   const [deleteIncomeId, setDeleteIncomeId] = useState<string | null>(null);
 
   // Category Form State
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [renamingCatId, setRenamingCatId] = useState<string | null>(null);
   const [renameCatValue, setRenameCatValue] = useState("");
@@ -360,6 +362,7 @@ export function SimplifiedCompanyFinanceClient({
       }
       setCategories((prev) => [...prev, res.data!.category]);
       setNewCategoryName("");
+      setShowCategoryModal(false);
       setFeedback({ type: "ok", text: res.message ?? "Category added." });
     });
   }
@@ -596,22 +599,19 @@ export function SimplifiedCompanyFinanceClient({
         </Card>
       </div>
 
-      {/* Add / Edit Company Income Form */}
-      {incomeFormMode && (
-        <Card className="border-status-positive/40">
-          <CardHeader>
-            <CardTitle className="text-base">
-              {incomeFormMode === "add"
-                ? "Add Company Income"
-                : "Edit Company Income"}
-            </CardTitle>
-            <CardDescription>
-              Record non-project income received by the company (e.g.,
-              consulting, grants, refunds, or investments).
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSaveIncome} className="space-y-4">
+      {/* Add / Edit Company Income Modal */}
+      <Modal
+        open={Boolean(incomeFormMode)}
+        onClose={() => setIncomeFormMode(null)}
+        title={
+          incomeFormMode === "add"
+            ? "Add Company Income"
+            : "Edit Company Income"
+        }
+        description="Record non-project income received by the company (e.g., consulting, grants, refunds, or investments)."
+        size="lg"
+      >
+        <form onSubmit={handleSaveIncome} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <FormField
                   label="Income Source"
@@ -683,10 +683,7 @@ export function SimplifiedCompanyFinanceClient({
                 />
               </FormField>
 
-              <div className="flex gap-2">
-                <Button type="submit" loading={isPending}>
-                  {incomeFormMode === "add" ? "Record Income" : "Save Changes"}
-                </Button>
+              <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
                 <Button
                   type="button"
                   variant="secondary"
@@ -694,28 +691,26 @@ export function SimplifiedCompanyFinanceClient({
                 >
                   Cancel
                 </Button>
+                <Button type="submit" loading={isPending}>
+                  {incomeFormMode === "add" ? "Record Income" : "Save Changes"}
+                </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
-      )}
+      </Modal>
 
-      {/* Add / Edit Company Expense Form */}
-      {formMode && (
-        <Card className="border-brand-primary/40">
-          <CardHeader>
-            <CardTitle className="text-base">
-              {formMode === "add"
-                ? "Add Company Expense"
-                : "Edit Company Expense"}
-            </CardTitle>
-            <CardDescription>
-              Record company-wide expenses. For salaries, select category Salary
-              and enter employee name & salary month.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSaveExpense} className="space-y-4">
+      {/* Add / Edit Company Expense Modal */}
+      <Modal
+        open={Boolean(formMode)}
+        onClose={() => setFormMode(null)}
+        title={
+          formMode === "add"
+            ? "Add Company Expense"
+            : "Edit Company Expense"
+        }
+        description="Record company-wide expenses. For salaries, select category Salary and enter employee name & salary month."
+        size="lg"
+      >
+        <form onSubmit={handleSaveExpense} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <FormField label="Category" htmlFor="ce-cat" required>
                   <select
@@ -880,10 +875,7 @@ export function SimplifiedCompanyFinanceClient({
                 ))}
               </div>
 
-              <div className="flex gap-2">
-                <Button type="submit" loading={isPending}>
-                  {formMode === "add" ? "Record Expense" : "Save Changes"}
-                </Button>
+              <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
                 <Button
                   type="button"
                   variant="secondary"
@@ -891,11 +883,12 @@ export function SimplifiedCompanyFinanceClient({
                 >
                   Cancel
                 </Button>
+                <Button type="submit" loading={isPending}>
+                  {formMode === "add" ? "Record Expense" : "Save Changes"}
+                </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
-      )}
+      </Modal>
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-border-subtle pb-3">
@@ -1254,119 +1247,135 @@ export function SimplifiedCompanyFinanceClient({
       {/* TAB 4: Categories */}
       {activeTab === "categories" && (
         <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Tag className="h-4 w-4 text-brand-accent" />
-                Add Custom Expense Category
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <form
-                onSubmit={handleAddCategory}
-                className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
+              <Tag className="h-4 w-4 text-brand-accent" />
+              Expense Categories ({categories.length})
+            </h3>
+            <Button type="button" size="sm" onClick={() => setShowCategoryModal(true)}>
+              <Plus className="h-4 w-4" />
+              Add Category
+            </Button>
+          </div>
+
+          <Modal
+            open={showCategoryModal}
+            onClose={() => setShowCategoryModal(false)}
+            title="Add Custom Expense Category"
+            size="sm"
+          >
+            <form onSubmit={handleAddCategory} className="space-y-4">
+              <FormField
+                label="Category Name"
+                htmlFor="new-cat-name"
+                info="Name for the expense category (e.g. Food, Marketing, Travel)."
+                required
               >
-                <div className="flex-1 max-w-sm">
-                  <FormField
-                    label="Category Name"
-                    htmlFor="new-cat-name"
-                    info="Name for the expense category (e.g. Food, Marketing, Travel)."
-                    required
-                  >
-                    <Input
-                      id="new-cat-name"
-                      value={newCategoryName}
-                      onChange={(e) => setNewCategoryName(e.target.value)}
-                      required
-                    />
-                  </FormField>
-                </div>
+                <Input
+                  id="new-cat-name"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  required
+                />
+              </FormField>
+              <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setShowCategoryModal(false)}
+                >
+                  Cancel
+                </Button>
                 <Button type="submit" loading={isPending}>
                   <Plus className="h-4 w-4" />
                   Add Category
                 </Button>
-              </form>
-            </CardContent>
-          </Card>
+              </div>
+            </form>
+          </Modal>
+
+          <Modal
+            open={Boolean(renamingCatId)}
+            onClose={() => setRenamingCatId(null)}
+            title="Rename Expense Category"
+            size="sm"
+          >
+            <form onSubmit={handleRenameCategory} className="space-y-4">
+              <FormField label="Category Name" htmlFor="rename-cat-name" required>
+                <Input
+                  id="rename-cat-name"
+                  value={renameCatValue}
+                  onChange={(e) => setRenameCatValue(e.target.value)}
+                  required
+                />
+              </FormField>
+              <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setRenamingCatId(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" loading={isPending}>
+                  Save
+                </Button>
+              </div>
+            </form>
+          </Modal>
 
           <Card>
             <CardContent className="p-4 space-y-2">
-              {categories.map((cat) =>
-                renamingCatId === cat.publicId ? (
-                  <form
-                    key={cat.publicId}
-                    onSubmit={handleRenameCategory}
-                    className="flex items-center gap-2 rounded-lg border border-brand-primary/40 bg-bg-canvas p-3"
-                  >
-                    <Input
-                      value={renameCatValue}
-                      onChange={(e) => setRenameCatValue(e.target.value)}
-                      className="max-w-xs"
-                      required
-                    />
-                    <Button type="submit" size="sm" loading={isPending}>
-                      Save
+              {categories.map((cat) => (
+                <div
+                  key={cat.publicId}
+                  className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-bg-canvas/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-text-primary">
+                      {cat.name}
+                    </span>
+                    {cat.isSystem && <Badge tone="info">System</Badge>}
+                    <Badge tone={cat.isActive ? "positive" : "danger"}>
+                      {cat.isActive ? "Active" : "Disabled"}
+                    </Badge>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setRenamingCatId(cat.publicId);
+                        setRenameCatValue(cat.name);
+                      }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Rename
                     </Button>
                     <Button
                       type="button"
                       size="sm"
                       variant="secondary"
-                      onClick={() => setRenamingCatId(null)}
+                      disabled={isPending}
+                      onClick={() => handleToggleCategory(cat)}
                     >
-                      Cancel
+                      {cat.isActive ? "Disable" : "Enable"}
                     </Button>
-                  </form>
-                ) : (
-                  <div
-                    key={cat.publicId}
-                    className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-bg-canvas/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-text-primary">
-                        {cat.name}
-                      </span>
-                      {cat.isSystem && <Badge tone="info">System</Badge>}
-                      <Badge tone={cat.isActive ? "positive" : "danger"}>
-                        {cat.isActive ? "Active" : "Disabled"}
-                      </Badge>
-                    </div>
-                    <div className="flex gap-2">
+                    {!cat.isSystem && (
                       <Button
                         type="button"
                         size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setRenamingCatId(cat.publicId);
-                          setRenameCatValue(cat.name);
-                        }}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Rename
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
+                        variant="danger"
                         disabled={isPending}
-                        onClick={() => handleToggleCategory(cat)}
+                        onClick={() => handleDeleteCategory(cat)}
                       >
-                        {cat.isActive ? "Disable" : "Enable"}
+                        <Trash2 className="h-3.5 w-3.5" />
                       </Button>
-                      {!cat.isSystem && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="danger"
-                          disabled={isPending}
-                          onClick={() => handleDeleteCategory(cat)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                    </div>
+                    )}
                   </div>
-                ),
-              )}
+                </div>
+              ))}
             </CardContent>
           </Card>
         </div>
