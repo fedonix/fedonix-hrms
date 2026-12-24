@@ -406,6 +406,45 @@ export const companyExpenses = mysqlTable(
 );
 
 /**
+ * 10b. company_incomes
+ * Non-project / general company income (consulting, grants, refunds, investments, etc.) in integer paise.
+ */
+export const companyIncomes = mysqlTable(
+  "company_incomes",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    publicId: char("public_id", { length: 26 }).notNull(),
+    sourceName: varchar("source_name", { length: 120 }).notNull(),
+    amountPaise: bigint("amount_paise", {
+      mode: "number",
+      unsigned: true,
+    }).notNull(),
+    incomeDate: date("income_date", { mode: "string" }).notNull(),
+    description: varchar("description", { length: 500 }).notNull(),
+    notes: text("notes"),
+    idempotencyKey: varchar("idempotency_key", { length: 64 }),
+    createdByUserId: bigint("created_by_user_id", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .onUpdateNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_ci_public_id").on(table.publicId),
+    uniqueIndex("uq_ci_idempotency").on(table.idempotencyKey),
+    index("idx_ci_date").on(table.incomeDate),
+  ],
+);
+
+/**
  * 11. audit_logs
  * Streamlined append-only audit trail.
  */

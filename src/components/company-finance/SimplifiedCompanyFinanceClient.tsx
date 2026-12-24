@@ -14,16 +14,20 @@ import {
 import { formatPaiseToInr, paiseToInputString } from "@/lib/money-simplified";
 import {
   createCompanyExpenseAction,
+  createCompanyIncomeAction,
   createExpenseCategoryAction,
   deleteCompanyExpenseAction,
+  deleteCompanyIncomeAction,
   deleteExpenseCategoryAction,
   renameExpenseCategoryAction,
   toggleExpenseCategoryActiveAction,
   updateCompanyExpenseAction,
+  updateCompanyIncomeAction,
 } from "@/server/actions/simplified-company-finance";
 import type {
   CompanyExpenseItemDto,
   CompanyFinanceWorkspaceDto,
+  CompanyIncomeItemDto,
   ExpenseCategoryDto,
 } from "@/server/queries/simplified-company-finance";
 import { Badge } from "@/components/ui/Badge";
@@ -37,7 +41,7 @@ import {
 } from "@/components/ui/Card";
 import { FormField, Input } from "@/components/ui/Input";
 
-type FinanceTab = "expenses" | "history" | "monthly" | "categories";
+type FinanceTab = "expenses" | "income" | "history" | "monthly" | "categories";
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -63,6 +67,9 @@ export function SimplifiedCompanyFinanceClient({
   const [activeTab, setActiveTab] = useState<FinanceTab>("expenses");
   const [expenses, setExpenses] = useState<CompanyExpenseItemDto[]>(
     initialData.companyExpenses,
+  );
+  const [incomes, setIncomes] = useState<CompanyIncomeItemDto[]>(
+    initialData.companyIncomes,
   );
   const [categories, setCategories] = useState<ExpenseCategoryDto[]>(
     initialData.categories,
@@ -91,6 +98,19 @@ export function SimplifiedCompanyFinanceClient({
   >([]);
   const [idemKey, setIdemKey] = useState(makeIdemKey());
   const [deleteExpenseId, setDeleteExpenseId] = useState<string | null>(null);
+
+  // Company Income Form State
+  const [incomeFormMode, setIncomeFormMode] = useState<"add" | "edit" | null>(
+    null,
+  );
+  const [editingIncomeId, setEditingIncomeId] = useState<string | null>(null);
+  const [incomeSourceName, setIncomeSourceName] = useState("");
+  const [incomeAmountInr, setIncomeAmountInr] = useState("");
+  const [incomeDate, setIncomeDate] = useState(todayIso());
+  const [incomeDescription, setIncomeDescription] = useState("");
+  const [incomeNotes, setIncomeNotes] = useState("");
+  const [incomeIdemKey, setIncomeIdemKey] = useState(makeIdemKey());
+  const [deleteIncomeId, setDeleteIncomeId] = useState<string | null>(null);
 
   // Category Form State
   const [newCategoryName, setNewCategoryName] = useState("");
@@ -217,6 +237,111 @@ export function SimplifiedCompanyFinanceClient({
       setExpenses((prev) => prev.filter((x) => x.publicId !== id));
       setDeleteExpenseId(null);
       setFeedback({ type: "ok", text: "Expense deleted." });
+      router.refresh();
+    });
+  }
+
+  function openAddIncome() {
+    setIncomeFormMode("add");
+    setEditingIncomeId(null);
+    setIncomeSourceName("");
+    setIncomeAmountInr("");
+    setIncomeDate(todayIso());
+    setIncomeDescription("");
+    setIncomeNotes("");
+    setIncomeIdemKey(makeIdemKey());
+    setFeedback(null);
+  }
+
+  function openEditIncome(item: CompanyIncomeItemDto) {
+    setIncomeFormMode("edit");
+    setEditingIncomeId(item.publicId);
+    setIncomeSourceName(item.sourceName);
+    setIncomeAmountInr(paiseToInputString(item.amountPaise));
+    setIncomeDate(item.incomeDate);
+    setIncomeDescription(item.description);
+    setIncomeNotes(item.notes ?? "");
+    setFeedback(null);
+  }
+
+  function handleSaveIncome(e: FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    startTransition(async () => {
+      const payload = {
+        sourceName: incomeSourceName,
+        amountInr: incomeAmountInr,
+        incomeDate,
+        description: incomeDescription,
+        notes: incomeNotes,
+        idempotencyKey: incomeIdemKey,
+      };
+
+      if (incomeFormMode === "add") {
+        const res = await createCompanyIncomeAction(payload);
+        if (!res.ok || !res.data?.income) {
+          setFeedback({
+            type: "error",
+            text: res.error ?? "Could not record company income.",
+          });
+          return;
+        }
+        setIncomes((prev) => {
+          if (prev.some((x) => x.publicId === res.data!.income.publicId)) {
+            return prev;
+          }
+          return [res.data!.income, ...prev];
+        });
+        setIncomeFormMode(null);
+        setIncomeIdemKey(makeIdemKey());
+        setFeedback({
+          type: "ok",
+          text: res.message ?? "Company income recorded.",
+        });
+        router.refresh();
+      } else if (incomeFormMode === "edit" && editingIncomeId) {
+        const res = await updateCompanyIncomeAction({
+          ...payload,
+          incomePublicId: editingIncomeId,
+        });
+        if (!res.ok || !res.data?.income) {
+          setFeedback({
+            type: "error",
+            text: res.error ?? "Could not update company income.",
+          });
+          return;
+        }
+        setIncomes((prev) =>
+          prev.map((x) =>
+            x.publicId === editingIncomeId ? res.data!.income : x,
+          ),
+        );
+        setIncomeFormMode(null);
+        setFeedback({
+          type: "ok",
+          text: res.message ?? "Company income updated.",
+        });
+        router.refresh();
+      }
+    });
+  }
+
+  function handleConfirmDeleteIncome() {
+    if (!deleteIncomeId) return;
+    const id = deleteIncomeId;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await deleteCompanyIncomeAction(id);
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: res.error ?? "Could not delete company income.",
+        });
+        return;
+      }
+      setIncomes((prev) => prev.filter((x) => x.publicId !== id));
+      setDeleteIncomeId(null);
+      setFeedback({ type: "ok", text: "Company income deleted." });
       router.refresh();
     });
   }
@@ -350,14 +475,20 @@ export function SimplifiedCompanyFinanceClient({
           />
         </div>
 
-        <Button type="button" onClick={openAddExpense}>
-          <Plus className="h-4 w-4" />
-          Add Company Expense
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={openAddIncome}>
+            <Plus className="h-4 w-4" />
+            Add Company Income
+          </Button>
+          <Button type="button" onClick={openAddExpense}>
+            <Plus className="h-4 w-4" />
+            Add Company Expense
+          </Button>
+        </div>
       </div>
 
-      {/* 5 Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card>
           <CardContent className="p-4">
             <p className="text-[11px] uppercase tracking-wider text-text-muted">
@@ -365,6 +496,17 @@ export function SimplifiedCompanyFinanceClient({
             </p>
             <p className="mt-1.5 font-mono text-xl font-bold text-status-positive">
               {formatPaiseToInr(summary.projectIncomePaise)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Company Income (Other)
+            </p>
+            <p className="mt-1.5 font-mono text-xl font-bold text-status-positive">
+              {formatPaiseToInr(summary.companyIncomePaise)}
             </p>
           </CardContent>
         </Card>
@@ -419,6 +561,110 @@ export function SimplifiedCompanyFinanceClient({
           </CardContent>
         </Card>
       </div>
+
+      {/* Add / Edit Company Income Form */}
+      {incomeFormMode && (
+        <Card className="border-status-positive/40">
+          <CardHeader>
+            <CardTitle className="text-base">
+              {incomeFormMode === "add"
+                ? "Add Company Income"
+                : "Edit Company Income"}
+            </CardTitle>
+            <CardDescription>
+              Record non-project income received by the company (e.g.,
+              consulting, grants, refunds, or investments).
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSaveIncome} className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <FormField
+                  label="Income Source"
+                  htmlFor="ci-source"
+                  info="Where this income came from (e.g. Consulting, Grant, Refund, Investment)."
+                  required
+                >
+                  <Input
+                    id="ci-source"
+                    value={incomeSourceName}
+                    onChange={(e) => setIncomeSourceName(e.target.value)}
+                    required
+                  />
+                </FormField>
+
+                <FormField
+                  label="Amount (INR)"
+                  htmlFor="ci-amt"
+                  info="Income amount received in INR (e.g. 25000 or 25000.00)."
+                  required
+                >
+                  <Input
+                    id="ci-amt"
+                    value={incomeAmountInr}
+                    onChange={(e) => setIncomeAmountInr(e.target.value)}
+                    required
+                  />
+                </FormField>
+
+                <FormField
+                  label="Transaction Date"
+                  htmlFor="ci-date"
+                  info="Date the income was received."
+                  required
+                >
+                  <Input
+                    id="ci-date"
+                    type="date"
+                    value={incomeDate}
+                    onChange={(e) => setIncomeDate(e.target.value)}
+                    required
+                  />
+                </FormField>
+
+                <FormField
+                  label="Description"
+                  htmlFor="ci-desc"
+                  info="Short summary of this receipt (e.g. Q4 Advisory Retainer or Tax Refund)."
+                  required
+                >
+                  <Input
+                    id="ci-desc"
+                    value={incomeDescription}
+                    onChange={(e) => setIncomeDescription(e.target.value)}
+                    required
+                  />
+                </FormField>
+              </div>
+
+              <FormField
+                label="Notes (optional)"
+                htmlFor="ci-notes"
+                info="Optional UTR, payer details, or internal reference."
+              >
+                <Input
+                  id="ci-notes"
+                  value={incomeNotes}
+                  onChange={(e) => setIncomeNotes(e.target.value)}
+                />
+              </FormField>
+
+              <div className="flex gap-2">
+                <Button type="submit" loading={isPending}>
+                  {incomeFormMode === "add" ? "Record Income" : "Save Changes"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setIncomeFormMode(null)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Add / Edit Company Expense Form */}
       {formMode && (
@@ -622,6 +868,7 @@ export function SimplifiedCompanyFinanceClient({
         {(
           [
             { id: "expenses", label: `Company Expenses (${expenses.length})` },
+            { id: "income", label: `Company Income (${incomes.length})` },
             {
               id: "history",
               label: `Transaction History (${initialData.transactions.length})`,
@@ -741,6 +988,94 @@ export function SimplifiedCompanyFinanceClient({
         </Card>
       )}
 
+      {/* TAB 1B: Company Income */}
+      {activeTab === "income" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Non-Project Company Income
+            </CardTitle>
+            <CardDescription>
+              Direct company receipts outside of project contracts (consulting,
+              refunds, grants, investments).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {deleteIncomeId && (
+              <div className="flex items-center justify-between rounded-lg border border-status-danger/40 bg-bg-canvas p-3 text-sm">
+                <span>Confirm deleting this company income record?</span>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="danger"
+                    loading={isPending}
+                    onClick={handleConfirmDeleteIncome}
+                  >
+                    Confirm Delete
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setDeleteIncomeId(null)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {incomes.length === 0 ? (
+              <p className="py-6 text-center text-sm text-text-muted">
+                No non-project company income recorded for this period.
+              </p>
+            ) : (
+              incomes.map((inc) => (
+                <div
+                  key={inc.publicId}
+                  className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-bg-canvas/60 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone="positive">{inc.sourceName}</Badge>
+                      <span className="text-sm font-medium text-text-primary">
+                        {inc.description}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-text-muted">
+                      {inc.incomeDate}
+                      {inc.notes ? ` · ${inc.notes}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-sm font-semibold text-status-positive">
+                      +{formatPaiseToInr(inc.amountPaise)}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => openEditIncome(inc)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="danger"
+                      onClick={() => setDeleteIncomeId(inc.publicId)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {/* TAB 2: Unified Transaction History */}
       {activeTab === "history" && (
         <Card>
@@ -828,6 +1163,7 @@ export function SimplifiedCompanyFinanceClient({
                   <tr className="border-b border-border-subtle text-text-muted">
                     <th className="py-2 pr-4">Month</th>
                     <th className="py-2 pr-4">Project Income</th>
+                    <th className="py-2 pr-4">Company Income</th>
                     <th className="py-2 pr-4">Project Expenses</th>
                     <th className="py-2 pr-4">Company Expenses</th>
                     <th className="py-2">Net Cash Movement</th>
@@ -841,6 +1177,9 @@ export function SimplifiedCompanyFinanceClient({
                       </td>
                       <td className="py-2.5 pr-4 font-mono text-status-positive">
                         {formatPaiseToInr(m.projectIncomePaise)}
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono text-status-positive">
+                        {formatPaiseToInr(m.companyIncomePaise)}
                       </td>
                       <td className="py-2.5 pr-4 font-mono text-status-danger">
                         {formatPaiseToInr(m.projectExpensesPaise)}

@@ -3,6 +3,7 @@ import { getDb } from "@/db";
 import {
   companyExpenseCategories,
   companyExpenses,
+  companyIncomes,
   projectExpenses,
   projectPayments,
   projects,
@@ -36,9 +37,23 @@ export interface CompanyExpenseItemDto {
   createdAt: string;
 }
 
+export interface CompanyIncomeItemDto {
+  publicId: string;
+  sourceName: string;
+  amountPaise: number;
+  incomeDate: string;
+  description: string;
+  notes: string | null;
+  createdAt: string;
+}
+
 export interface UnifiedTransactionDto {
   id: string;
-  source: "PROJECT_PAYMENT" | "PROJECT_EXPENSE" | "COMPANY_EXPENSE";
+  source:
+    | "PROJECT_PAYMENT"
+    | "COMPANY_INCOME"
+    | "PROJECT_EXPENSE"
+    | "COMPANY_EXPENSE";
   date: string;
   category: string;
   description: string;
@@ -51,6 +66,7 @@ export interface UnifiedTransactionDto {
 export interface MonthlySummaryDto {
   month: string;
   projectIncomePaise: number;
+  companyIncomePaise: number;
   projectExpensesPaise: number;
   companyExpensesPaise: number;
   netCashMovementPaise: number;
@@ -61,6 +77,7 @@ export interface CompanyFinanceWorkspaceDto {
   summary: CompanyFinanceSummary;
   categories: ExpenseCategoryDto[];
   companyExpenses: CompanyExpenseItemDto[];
+  companyIncomes: CompanyIncomeItemDto[];
   transactions: UnifiedTransactionDto[];
   monthlySummaries: MonthlySummaryDto[];
 }
@@ -100,12 +117,14 @@ export async function getCompanyFinanceWorkspace(
       selectedMonth,
       summary: calculateCompanyFinanceSummary({
         projectIncomePaise: 0,
+        companyIncomePaise: 0,
         projectExpensesPaise: 0,
         companyExpensesPaise: 0,
         salariesPaidPaise: 0,
       }),
       categories: [],
       companyExpenses: [],
+      companyIncomes: [],
       transactions: [],
       monthlySummaries: [],
     };
@@ -134,16 +153,26 @@ export async function getCompanyFinanceWorkspace(
       )
     : undefined;
 
+  const ciWhere = bounds
+    ? and(
+        gte(companyIncomes.incomeDate, bounds.startDate),
+        lte(companyIncomes.incomeDate, bounds.endDate),
+      )
+    : undefined;
+
   const [
     ppSumRows,
+    ciSumRows,
     peSumRows,
     ceSumRows,
     salarySumRows,
     categoriesRows,
     ceListRows,
+    ciListRows,
     ppHistoryRows,
     peHistoryRows,
     ppMonthlyRows,
+    ciMonthlyRows,
     peMonthlyRows,
     ceMonthlyRows,
   ] = await Promise.all([
@@ -153,6 +182,13 @@ export async function getCompanyFinanceWorkspace(
       })
       .from(projectPayments)
       .where(ppWhere),
+
+    db
+      .select({
+        total: sql<string>`COALESCE(SUM(${companyIncomes.amountPaise}), 0)`,
+      })
+      .from(companyIncomes)
+      .where(ciWhere),
 
     db
       .select({
@@ -218,6 +254,21 @@ export async function getCompanyFinanceWorkspace(
 
     db
       .select({
+        publicId: companyIncomes.publicId,
+        sourceName: companyIncomes.sourceName,
+        amountPaise: companyIncomes.amountPaise,
+        incomeDate: companyIncomes.incomeDate,
+        description: companyIncomes.description,
+        notes: companyIncomes.notes,
+        createdAt: companyIncomes.createdAt,
+      })
+      .from(companyIncomes)
+      .where(ciWhere)
+      .orderBy(desc(companyIncomes.incomeDate), desc(companyIncomes.id))
+      .limit(100),
+
+    db
+      .select({
         publicId: projectPayments.publicId,
         amountPaise: projectPayments.amountPaise,
         paymentDate: projectPayments.paymentDate,
@@ -258,6 +309,14 @@ export async function getCompanyFinanceWorkspace(
 
     db
       .select({
+        month: sql<string>`DATE_FORMAT(${companyIncomes.incomeDate}, '%Y-%m') AS month_key`,
+        total: sql<string>`COALESCE(SUM(${companyIncomes.amountPaise}), 0)`,
+      })
+      .from(companyIncomes)
+      .groupBy(sql.raw("month_key")),
+
+    db
+      .select({
         month: sql<string>`DATE_FORMAT(${projectExpenses.expenseDate}, '%Y-%m') AS month_key`,
         total: sql<string>`COALESCE(SUM(${projectExpenses.amountPaise}), 0)`,
       })
@@ -275,10 +334,21 @@ export async function getCompanyFinanceWorkspace(
 
   const summary = calculateCompanyFinanceSummary({
     projectIncomePaise: BigInt(ppSumRows[0]?.total ?? "0"),
+    companyIncomePaise: BigInt(ciSumRows[0]?.total ?? "0"),
     projectExpensesPaise: BigInt(peSumRows[0]?.total ?? "0"),
     companyExpensesPaise: BigInt(ceSumRows[0]?.total ?? "0"),
     salariesPaidPaise: BigInt(salarySumRows[0]?.total ?? "0"),
   });
+
+  const companyIncomesDto: CompanyIncomeItemDto[] = ciListRows.map((r) => ({
+    publicId: r.publicId,
+    sourceName: r.sourceName,
+    amountPaise: r.amountPaise,
+    incomeDate: r.incomeDate,
+    description: r.description,
+    notes: r.notes,
+    createdAt: r.createdAt.toISOString(),
+  }));
 
   const companyExpensesDto: CompanyExpenseItemDto[] = ceListRows.map((r) => ({
     publicId: r.publicId,
@@ -304,6 +374,17 @@ export async function getCompanyFinanceWorkspace(
       projectName: p.projectName,
       projectPublicId: p.projectPublicId,
       amountPaise: p.amountPaise,
+      direction: "INFLOW" as const,
+    })),
+    ...companyIncomesDto.map((ci) => ({
+      id: `ci-${ci.publicId}`,
+      source: "COMPANY_INCOME" as const,
+      date: ci.incomeDate,
+      category: ci.sourceName,
+      description: ci.description,
+      projectName: null,
+      projectPublicId: null,
+      amountPaise: ci.amountPaise,
       direction: "INFLOW" as const,
     })),
     ...peHistoryRows.map((e) => ({
@@ -334,22 +415,35 @@ export async function getCompanyFinanceWorkspace(
 
   const monthMap = new Map<
     string,
-    { income: bigint; projExp: bigint; compExp: bigint }
+    { income: bigint; compIncome: bigint; projExp: bigint; compExp: bigint }
   >();
   for (const r of ppMonthlyRows) {
     if (!r.month) continue;
     const entry = monthMap.get(r.month) ?? {
       income: 0n,
+      compIncome: 0n,
       projExp: 0n,
       compExp: 0n,
     };
     entry.income += BigInt(r.total ?? "0");
     monthMap.set(r.month, entry);
   }
+  for (const r of ciMonthlyRows) {
+    if (!r.month) continue;
+    const entry = monthMap.get(r.month) ?? {
+      income: 0n,
+      compIncome: 0n,
+      projExp: 0n,
+      compExp: 0n,
+    };
+    entry.compIncome += BigInt(r.total ?? "0");
+    monthMap.set(r.month, entry);
+  }
   for (const r of peMonthlyRows) {
     if (!r.month) continue;
     const entry = monthMap.get(r.month) ?? {
       income: 0n,
+      compIncome: 0n,
       projExp: 0n,
       compExp: 0n,
     };
@@ -360,6 +454,7 @@ export async function getCompanyFinanceWorkspace(
     if (!r.month) continue;
     const entry = monthMap.get(r.month) ?? {
       income: 0n,
+      compIncome: 0n,
       projExp: 0n,
       compExp: 0n,
     };
@@ -372,9 +467,12 @@ export async function getCompanyFinanceWorkspace(
     .map(([month, v]) => ({
       month,
       projectIncomePaise: Number(v.income),
+      companyIncomePaise: Number(v.compIncome),
       projectExpensesPaise: Number(v.projExp),
       companyExpensesPaise: Number(v.compExp),
-      netCashMovementPaise: Number(v.income - v.projExp - v.compExp),
+      netCashMovementPaise: Number(
+        v.income + v.compIncome - v.projExp - v.compExp,
+      ),
     }));
 
   return {
@@ -382,6 +480,7 @@ export async function getCompanyFinanceWorkspace(
     summary,
     categories: categoriesRows,
     companyExpenses: companyExpensesDto,
+    companyIncomes: companyIncomesDto,
     transactions: transactions.slice(0, 100),
     monthlySummaries,
   };
@@ -410,10 +509,12 @@ export async function getSimplifiedDashboardData(): Promise<SimplifiedDashboardD
 
   const [
     projTotalsRows,
+    ciSumRows,
     peSumRows,
     ceSumRows,
     recentProjRows,
     recentPpRows,
+    recentCiRows,
     recentPeRows,
     recentCeRows,
     activeCategories,
@@ -429,6 +530,12 @@ export async function getSimplifiedDashboardData(): Promise<SimplifiedDashboardD
       .from(projects)
       .leftJoin(projectPayments, eq(projects.id, projectPayments.projectId))
       .groupBy(projects.id),
+
+    db
+      .select({
+        total: sql<string>`COALESCE(SUM(${companyIncomes.amountPaise}), 0)`,
+      })
+      .from(companyIncomes),
 
     db
       .select({
@@ -466,6 +573,18 @@ export async function getSimplifiedDashboardData(): Promise<SimplifiedDashboardD
       .from(projectPayments)
       .innerJoin(projects, eq(projectPayments.projectId, projects.id))
       .orderBy(desc(projectPayments.paymentDate), desc(projectPayments.id))
+      .limit(5),
+
+    db
+      .select({
+        publicId: companyIncomes.publicId,
+        amountPaise: companyIncomes.amountPaise,
+        incomeDate: companyIncomes.incomeDate,
+        sourceName: companyIncomes.sourceName,
+        description: companyIncomes.description,
+      })
+      .from(companyIncomes)
+      .orderBy(desc(companyIncomes.incomeDate), desc(companyIncomes.id))
       .limit(5),
 
     db
@@ -534,10 +653,14 @@ export async function getSimplifiedDashboardData(): Promise<SimplifiedDashboardD
     }
   }
 
+  const totalCompanyIncomeBig = BigInt(ciSumRows[0]?.total ?? "0");
   const totalProjectExpensesBig = BigInt(peSumRows[0]?.total ?? "0");
   const totalCompanyExpensesBig = BigInt(ceSumRows[0]?.total ?? "0");
   const netCashMovementBig =
-    totalReceiptsBig - totalProjectExpensesBig - totalCompanyExpensesBig;
+    totalReceiptsBig +
+    totalCompanyIncomeBig -
+    totalProjectExpensesBig -
+    totalCompanyExpensesBig;
 
   const recentTransactions: UnifiedTransactionDto[] = [
     ...recentPpRows.map((p) => ({
@@ -549,6 +672,17 @@ export async function getSimplifiedDashboardData(): Promise<SimplifiedDashboardD
       projectName: p.projectName,
       projectPublicId: p.projectPublicId,
       amountPaise: p.amountPaise,
+      direction: "INFLOW" as const,
+    })),
+    ...recentCiRows.map((ci) => ({
+      id: `ci-${ci.publicId}`,
+      source: "COMPANY_INCOME" as const,
+      date: ci.incomeDate,
+      category: ci.sourceName,
+      description: ci.description,
+      projectName: null,
+      projectPublicId: null,
+      amountPaise: ci.amountPaise,
       direction: "INFLOW" as const,
     })),
     ...recentPeRows.map((e) => ({
