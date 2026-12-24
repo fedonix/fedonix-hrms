@@ -1,0 +1,968 @@
+"use client";
+
+import { useState, useTransition, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Calendar,
+  Pencil,
+  Plus,
+  Receipt,
+  Tag,
+  Trash2,
+} from "lucide-react";
+import { formatPaiseToInr, paiseToInputString } from "@/lib/money-simplified";
+import {
+  createCompanyExpenseAction,
+  createExpenseCategoryAction,
+  deleteCompanyExpenseAction,
+  deleteExpenseCategoryAction,
+  renameExpenseCategoryAction,
+  toggleExpenseCategoryActiveAction,
+  updateCompanyExpenseAction,
+} from "@/server/actions/simplified-company-finance";
+import type {
+  CompanyExpenseItemDto,
+  CompanyFinanceWorkspaceDto,
+  ExpenseCategoryDto,
+} from "@/server/queries/simplified-company-finance";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/Card";
+import { FormField, Input } from "@/components/ui/Input";
+
+type FinanceTab = "expenses" | "history" | "monthly" | "categories";
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function currentMonth(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function makeIdemKey(): string {
+  return typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function SimplifiedCompanyFinanceClient({
+  initialData,
+}: {
+  initialData: CompanyFinanceWorkspaceDto;
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [activeTab, setActiveTab] = useState<FinanceTab>("expenses");
+  const [expenses, setExpenses] = useState<CompanyExpenseItemDto[]>(
+    initialData.companyExpenses,
+  );
+  const [categories, setCategories] = useState<ExpenseCategoryDto[]>(
+    initialData.categories,
+  );
+  const [feedback, setFeedback] = useState<{
+    type: "ok" | "error";
+    text: string;
+  } | null>(null);
+
+  const activeCategories = categories.filter((c) => c.isActive);
+
+  // Expense Form State
+  const [formMode, setFormMode] = useState<"add" | "edit" | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [description, setDescription] = useState("");
+  const [amountInr, setAmountInr] = useState("");
+  const [categoryPublicId, setCategoryPublicId] = useState(
+    activeCategories[0]?.publicId ?? "",
+  );
+  const [expenseDate, setExpenseDate] = useState(todayIso());
+  const [employeeName, setEmployeeName] = useState("");
+  const [salaryMonth, setSalaryMonth] = useState(currentMonth());
+  const [notes, setNotes] = useState("");
+  const [customFields, setCustomFields] = useState<
+    Array<{ name: string; value: string }>
+  >([]);
+  const [idemKey, setIdemKey] = useState(makeIdemKey());
+  const [deleteExpenseId, setDeleteExpenseId] = useState<string | null>(null);
+
+  // Category Form State
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [renamingCatId, setRenamingCatId] = useState<string | null>(null);
+  const [renameCatValue, setRenameCatValue] = useState("");
+
+  const selectedCatObj = categories.find(
+    (c) => c.publicId === categoryPublicId,
+  );
+  const isSalaryCategory =
+    selectedCatObj?.name.trim().toLowerCase() === "salary";
+
+  function handleMonthChange(nextMonth: string) {
+    if (!nextMonth || nextMonth === "ALL") {
+      router.push("/company-finance");
+    } else {
+      router.push(`/company-finance?month=${encodeURIComponent(nextMonth)}`);
+    }
+  }
+
+  function openAddExpense() {
+    setFormMode("add");
+    setEditingId(null);
+    setDescription("");
+    setAmountInr("");
+    setCategoryPublicId(activeCategories[0]?.publicId ?? "");
+    setExpenseDate(todayIso());
+    setEmployeeName("");
+    setSalaryMonth(currentMonth());
+    setNotes("");
+    setCustomFields([]);
+    setIdemKey(makeIdemKey());
+    setFeedback(null);
+  }
+
+  function openEditExpense(item: CompanyExpenseItemDto) {
+    setFormMode("edit");
+    setEditingId(item.publicId);
+    setDescription(item.description);
+    setAmountInr(paiseToInputString(item.amountPaise));
+    setCategoryPublicId(item.categoryPublicId);
+    setExpenseDate(item.expenseDate);
+    setEmployeeName(item.employeeName ?? "");
+    setSalaryMonth(item.salaryMonth ?? currentMonth());
+    setNotes(item.notes ?? "");
+    setCustomFields(item.customFields ?? []);
+    setFeedback(null);
+  }
+
+  function handleSaveExpense(e: FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    startTransition(async () => {
+      const payload = {
+        description,
+        amountInr,
+        categoryPublicId,
+        expenseDate,
+        employeeName: isSalaryCategory ? employeeName : employeeName || null,
+        salaryMonth: isSalaryCategory ? salaryMonth : null,
+        notes,
+        customFields: customFields.filter(
+          (f) => f.name.trim().length > 0 && f.value.trim().length > 0,
+        ),
+        idempotencyKey: idemKey,
+      };
+
+      if (formMode === "add") {
+        const res = await createCompanyExpenseAction(payload);
+        if (!res.ok || !res.data?.expense) {
+          setFeedback({
+            type: "error",
+            text: res.error ?? "Could not record expense.",
+          });
+          return;
+        }
+        setExpenses((prev) => {
+          if (prev.some((x) => x.publicId === res.data!.expense.publicId)) {
+            return prev;
+          }
+          return [res.data!.expense, ...prev];
+        });
+        setFormMode(null);
+        setIdemKey(makeIdemKey());
+        setFeedback({ type: "ok", text: res.message ?? "Expense recorded." });
+        router.refresh();
+      } else if (formMode === "edit" && editingId) {
+        const res = await updateCompanyExpenseAction({
+          ...payload,
+          expensePublicId: editingId,
+        });
+        if (!res.ok || !res.data?.expense) {
+          setFeedback({
+            type: "error",
+            text: res.error ?? "Could not update expense.",
+          });
+          return;
+        }
+        setExpenses((prev) =>
+          prev.map((x) =>
+            x.publicId === editingId ? res.data!.expense : x,
+          ),
+        );
+        setFormMode(null);
+        setFeedback({ type: "ok", text: res.message ?? "Expense updated." });
+        router.refresh();
+      }
+    });
+  }
+
+  function handleConfirmDeleteExpense() {
+    if (!deleteExpenseId) return;
+    const id = deleteExpenseId;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await deleteCompanyExpenseAction(id);
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: res.error ?? "Could not delete expense.",
+        });
+        return;
+      }
+      setExpenses((prev) => prev.filter((x) => x.publicId !== id));
+      setDeleteExpenseId(null);
+      setFeedback({ type: "ok", text: "Expense deleted." });
+      router.refresh();
+    });
+  }
+
+  function handleAddCategory(e: FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await createExpenseCategoryAction({ name: newCategoryName });
+      if (!res.ok || !res.data?.category) {
+        setFeedback({
+          type: "error",
+          text: res.error ?? "Could not add category.",
+        });
+        return;
+      }
+      setCategories((prev) => [...prev, res.data!.category]);
+      setNewCategoryName("");
+      setFeedback({ type: "ok", text: res.message ?? "Category added." });
+    });
+  }
+
+  function handleRenameCategory(e: FormEvent) {
+    e.preventDefault();
+    if (!renamingCatId) return;
+    const catId = renamingCatId;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await renameExpenseCategoryAction({
+        categoryPublicId: catId,
+        name: renameCatValue,
+      });
+      if (!res.ok || !res.data) {
+        setFeedback({
+          type: "error",
+          text: res.error ?? "Could not rename category.",
+        });
+        return;
+      }
+      setCategories((prev) =>
+        prev.map((c) =>
+          c.publicId === catId ? { ...c, name: res.data!.name } : c,
+        ),
+      );
+      setRenamingCatId(null);
+      setFeedback({ type: "ok", text: res.message ?? "Category renamed." });
+    });
+  }
+
+  function handleToggleCategory(cat: ExpenseCategoryDto) {
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await toggleExpenseCategoryActiveAction({
+        categoryPublicId: cat.publicId,
+        isActive: !cat.isActive,
+      });
+      if (!res.ok || !res.data) {
+        setFeedback({
+          type: "error",
+          text: res.error ?? "Could not update category.",
+        });
+        return;
+      }
+      setCategories((prev) =>
+        prev.map((c) =>
+          c.publicId === cat.publicId
+            ? { ...c, isActive: res.data!.isActive }
+            : c,
+        ),
+      );
+      setFeedback({ type: "ok", text: res.message ?? "Category updated." });
+    });
+  }
+
+  function handleDeleteCategory(cat: ExpenseCategoryDto) {
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await deleteExpenseCategoryAction(cat.publicId);
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: res.error ?? "Could not delete category.",
+        });
+        return;
+      }
+      setCategories((prev) => prev.filter((c) => c.publicId !== cat.publicId));
+      setFeedback({ type: "ok", text: res.message ?? "Category deleted." });
+    });
+  }
+
+  const { summary } = initialData;
+
+  return (
+    <div className="space-y-6">
+      {feedback && (
+        <div
+          role="status"
+          className={`rounded-lg border px-4 py-3 text-sm ${
+            feedback.type === "ok"
+              ? "border-status-positive/30 bg-status-positive/10 text-status-positive"
+              : "border-status-danger/30 bg-status-danger/10 text-status-danger"
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      {/* Period Filter Bar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <Calendar className="h-4 w-4 text-text-muted" />
+          <span className="text-xs font-medium text-text-muted">Period:</span>
+          <Button
+            type="button"
+            size="sm"
+            variant={initialData.selectedMonth === "ALL" ? "primary" : "secondary"}
+            onClick={() => handleMonthChange("ALL")}
+          >
+            All Time
+          </Button>
+          <Input
+            type="month"
+            aria-label="Filter by month"
+            value={
+              initialData.selectedMonth === "ALL"
+                ? ""
+                : initialData.selectedMonth
+            }
+            onChange={(e) => handleMonthChange(e.target.value || "ALL")}
+            className="w-44"
+          />
+        </div>
+
+        <Button type="button" onClick={openAddExpense}>
+          <Plus className="h-4 w-4" />
+          Add Company Expense
+        </Button>
+      </div>
+
+      {/* 5 Summary Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Project Income Received
+            </p>
+            <p className="mt-1.5 font-mono text-xl font-bold text-status-positive">
+              {formatPaiseToInr(summary.projectIncomePaise)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Project Expenses
+            </p>
+            <p className="mt-1.5 font-mono text-xl font-bold text-status-danger">
+              {formatPaiseToInr(summary.projectExpensesPaise)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Company Expenses
+            </p>
+            <p className="mt-1.5 font-mono text-xl font-bold text-status-danger">
+              {formatPaiseToInr(summary.companyExpensesPaise)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Salaries Paid
+            </p>
+            <p className="mt-1.5 font-mono text-xl font-bold text-text-primary">
+              {formatPaiseToInr(summary.salariesPaidPaise)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Net Cash Movement
+            </p>
+            <p
+              className={`mt-1.5 font-mono text-xl font-bold ${
+                summary.companyNetCashMovementPaise >= 0
+                  ? "text-status-positive"
+                  : "text-status-danger"
+              }`}
+            >
+              {formatPaiseToInr(summary.companyNetCashMovementPaise)}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Add / Edit Company Expense Form */}
+      {formMode && (
+        <Card className="border-brand-primary/40">
+          <CardHeader>
+            <CardTitle className="text-base">
+              {formMode === "add"
+                ? "Add Company Expense"
+                : "Edit Company Expense"}
+            </CardTitle>
+            <CardDescription>
+              Record company-wide expenses. For salaries, select category Salary
+              and enter employee name & salary month.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSaveExpense} className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <FormField label="Category" htmlFor="ce-cat" required>
+                  <select
+                    id="ce-cat"
+                    value={categoryPublicId}
+                    onChange={(e) => setCategoryPublicId(e.target.value)}
+                    className="h-10 w-full rounded-lg border border-border-subtle bg-bg-canvas px-3 text-sm text-text-primary"
+                    required
+                  >
+                    {activeCategories.map((c) => (
+                      <option key={c.publicId} value={c.publicId}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+
+                <FormField label="Amount (INR)" htmlFor="ce-amt" required>
+                  <Input
+                    id="ce-amt"
+                    value={amountInr}
+                    onChange={(e) => setAmountInr(e.target.value)}
+                    placeholder="5000.00"
+                    required
+                  />
+                </FormField>
+
+                <FormField label="Transaction Date" htmlFor="ce-date" required>
+                  <Input
+                    id="ce-date"
+                    type="date"
+                    value={expenseDate}
+                    onChange={(e) => setExpenseDate(e.target.value)}
+                    required
+                  />
+                </FormField>
+
+                <FormField label="Description" htmlFor="ce-desc" required>
+                  <Input
+                    id="ce-desc"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="e.g. Office rent / December salary"
+                    required
+                  />
+                </FormField>
+              </div>
+
+              {isSalaryCategory && (
+                <div className="grid grid-cols-1 gap-4 rounded-lg border border-brand-primary/30 bg-bg-canvas/60 p-3 sm:grid-cols-2">
+                  <FormField label="Employee Name" htmlFor="ce-emp">
+                    <Input
+                      id="ce-emp"
+                      value={employeeName}
+                      onChange={(e) => setEmployeeName(e.target.value)}
+                      placeholder="e.g. Unais Kuruniyan"
+                    />
+                  </FormField>
+                  <FormField label="Salary Month" htmlFor="ce-sal-month">
+                    <Input
+                      id="ce-sal-month"
+                      type="month"
+                      value={salaryMonth}
+                      onChange={(e) => setSalaryMonth(e.target.value)}
+                    />
+                  </FormField>
+                </div>
+              )}
+
+              <FormField label="Notes (optional)" htmlFor="ce-notes">
+                <Input
+                  id="ce-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Optional reference or notes"
+                />
+              </FormField>
+
+              {/* Dynamic Custom Fields */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-text-muted">
+                    Optional Custom Fields
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      setCustomFields((prev) => [
+                        ...prev,
+                        { name: "", value: "" },
+                      ])
+                    }
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Field
+                  </Button>
+                </div>
+                {customFields.map((cf, idx) => (
+                  <div key={idx} className="flex gap-2">
+                    <Input
+                      value={cf.name}
+                      onChange={(e) =>
+                        setCustomFields((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, name: e.target.value } : item,
+                          ),
+                        )
+                      }
+                      placeholder="Field name"
+                      className="w-1/3"
+                    />
+                    <Input
+                      value={cf.value}
+                      onChange={(e) =>
+                        setCustomFields((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, value: e.target.value } : item,
+                          ),
+                        )
+                      }
+                      placeholder="Value"
+                      className="flex-1"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        setCustomFields((prev) =>
+                          prev.filter((_, i) => i !== idx),
+                        )
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-status-danger" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex gap-2">
+                <Button type="submit" loading={isPending}>
+                  {formMode === "add" ? "Record Expense" : "Save Changes"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setFormMode(null)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-border-subtle pb-3">
+        {(
+          [
+            { id: "expenses", label: `Company Expenses (${expenses.length})` },
+            {
+              id: "history",
+              label: `Transaction History (${initialData.transactions.length})`,
+            },
+            {
+              id: "monthly",
+              label: `Monthly Summaries (${initialData.monthlySummaries.length})`,
+            },
+            { id: "categories", label: `Categories (${categories.length})` },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setActiveTab(t.id)}
+            className={`min-h-9 rounded-lg px-3.5 text-xs font-medium transition-colors cursor-pointer ${
+              activeTab === t.id
+                ? "bg-brand-primary text-white"
+                : "border border-border-subtle bg-bg-elevated text-text-secondary hover:text-text-primary"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* TAB 1: Company Expenses */}
+      {activeTab === "expenses" && (
+        <Card>
+          <CardContent className="p-4 space-y-3">
+            {deleteExpenseId && (
+              <div className="flex items-center justify-between rounded-lg border border-status-danger/40 bg-bg-canvas p-3 text-sm">
+                <span>Confirm deleting this company expense?</span>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="danger"
+                    loading={isPending}
+                    onClick={handleConfirmDeleteExpense}
+                  >
+                    Delete
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setDeleteExpenseId(null)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {expenses.length === 0 ? (
+              <div className="py-8 text-center">
+                <Receipt className="mx-auto h-9 w-9 text-text-muted" />
+                <p className="mt-2 text-sm text-text-muted">
+                  No company expenses recorded for this period.
+                </p>
+              </div>
+            ) : (
+              expenses.map((ex) => (
+                <div
+                  key={ex.publicId}
+                  className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-bg-canvas/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-sm font-semibold text-status-danger">
+                        {formatPaiseToInr(ex.amountPaise)}
+                      </span>
+                      <Badge tone="neutral">{ex.categoryName}</Badge>
+                      <span className="text-sm font-medium text-text-primary">
+                        {ex.description}
+                      </span>
+                    </div>
+                    <p className="text-xs text-text-muted">
+                      {ex.expenseDate}
+                      {ex.employeeName ? ` · Employee: ${ex.employeeName}` : ""}
+                      {ex.salaryMonth ? ` · Salary Month: ${ex.salaryMonth}` : ""}
+                      {ex.notes ? ` · ${ex.notes}` : ""}
+                    </p>
+                    {ex.customFields.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {ex.customFields.map((cf, i) => (
+                          <Badge key={i} tone="info">
+                            {cf.name}: {cf.value}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => openEditExpense(ex)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="danger"
+                      onClick={() => setDeleteExpenseId(ex.publicId)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* TAB 2: Unified Transaction History */}
+      {activeTab === "history" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Consolidated Transaction History
+            </CardTitle>
+            <CardDescription>
+              Live aggregation from project payments, project expenses, and
+              company expenses — zero duplicate entries.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {initialData.transactions.length === 0 ? (
+              <p className="py-6 text-center text-sm text-text-muted">
+                No transactions recorded for this period.
+              </p>
+            ) : (
+              initialData.transactions.map((tx) => (
+                <div
+                  key={tx.id}
+                  className="flex flex-col gap-1 rounded-lg border border-border-subtle bg-bg-canvas/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        tone={tx.direction === "INFLOW" ? "positive" : "neutral"}
+                      >
+                        {tx.category}
+                      </Badge>
+                      <span className="text-sm font-medium text-text-primary">
+                        {tx.description}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-text-muted">
+                      {tx.date}
+                      {tx.projectName && tx.projectPublicId && (
+                        <>
+                          {" · Project: "}
+                          <Link
+                            href={`/projects/${tx.projectPublicId}`}
+                            className="text-brand-accent hover:underline"
+                          >
+                            {tx.projectName}
+                          </Link>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <span
+                    className={`font-mono text-sm font-semibold ${
+                      tx.direction === "INFLOW"
+                        ? "text-status-positive"
+                        : "text-status-danger"
+                    }`}
+                  >
+                    {tx.direction === "INFLOW" ? "+" : "-"}
+                    {formatPaiseToInr(tx.amountPaise)}
+                  </span>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* TAB 3: Monthly Summaries */}
+      {activeTab === "monthly" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Monthly Summaries</CardTitle>
+            <CardDescription>
+              Month-by-month breakdown of actual receipts, project expenses,
+              company expenses, and net cash movement.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            {initialData.monthlySummaries.length === 0 ? (
+              <p className="py-6 text-center text-sm text-text-muted">
+                No monthly data yet.
+              </p>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border-subtle text-text-muted">
+                    <th className="py-2 pr-4">Month</th>
+                    <th className="py-2 pr-4">Project Income</th>
+                    <th className="py-2 pr-4">Project Expenses</th>
+                    <th className="py-2 pr-4">Company Expenses</th>
+                    <th className="py-2">Net Cash Movement</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-subtle">
+                  {initialData.monthlySummaries.map((m) => (
+                    <tr key={m.month}>
+                      <td className="py-2.5 pr-4 font-mono font-semibold text-text-primary">
+                        {m.month}
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono text-status-positive">
+                        {formatPaiseToInr(m.projectIncomePaise)}
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono text-status-danger">
+                        {formatPaiseToInr(m.projectExpensesPaise)}
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono text-status-danger">
+                        {formatPaiseToInr(m.companyExpensesPaise)}
+                      </td>
+                      <td
+                        className={`py-2.5 font-mono font-semibold ${
+                          m.netCashMovementPaise >= 0
+                            ? "text-status-positive"
+                            : "text-status-danger"
+                        }`}
+                      >
+                        {formatPaiseToInr(m.netCashMovementPaise)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* TAB 4: Categories */}
+      {activeTab === "categories" && (
+        <div className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Tag className="h-4 w-4 text-brand-accent" />
+                Add Custom Expense Category
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form
+                onSubmit={handleAddCategory}
+                className="flex flex-col gap-3 sm:flex-row sm:items-end"
+              >
+                <div className="flex-1 max-w-sm">
+                  <FormField
+                    label="Category Name"
+                    htmlFor="new-cat-name"
+                    required
+                  >
+                    <Input
+                      id="new-cat-name"
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      placeholder="e.g. Food, Marketing"
+                      required
+                    />
+                  </FormField>
+                </div>
+                <Button type="submit" loading={isPending}>
+                  <Plus className="h-4 w-4" />
+                  Add Category
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4 space-y-2">
+              {categories.map((cat) =>
+                renamingCatId === cat.publicId ? (
+                  <form
+                    key={cat.publicId}
+                    onSubmit={handleRenameCategory}
+                    className="flex items-center gap-2 rounded-lg border border-brand-primary/40 bg-bg-canvas p-3"
+                  >
+                    <Input
+                      value={renameCatValue}
+                      onChange={(e) => setRenameCatValue(e.target.value)}
+                      className="max-w-xs"
+                      required
+                    />
+                    <Button type="submit" size="sm" loading={isPending}>
+                      Save
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setRenamingCatId(null)}
+                    >
+                      Cancel
+                    </Button>
+                  </form>
+                ) : (
+                  <div
+                    key={cat.publicId}
+                    className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-bg-canvas/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-text-primary">
+                        {cat.name}
+                      </span>
+                      {cat.isSystem && <Badge tone="info">System</Badge>}
+                      <Badge tone={cat.isActive ? "positive" : "danger"}>
+                        {cat.isActive ? "Active" : "Disabled"}
+                      </Badge>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setRenamingCatId(cat.publicId);
+                          setRenameCatValue(cat.name);
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Rename
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={isPending}
+                        onClick={() => handleToggleCategory(cat)}
+                      >
+                        {cat.isActive ? "Disable" : "Enable"}
+                      </Button>
+                      {!cat.isSystem && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="danger"
+                          disabled={isPending}
+                          onClick={() => handleDeleteCategory(cat)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ),
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

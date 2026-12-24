@@ -1,9 +1,31 @@
 # FEDONIX – Business Solutions: Project Status
 
-**Current Phase:** Phase 7 — Website Portfolio, WhatsApp Portfolio Generator, Brand Polishing & Handovers Implemented & Verified  
-**Status:** Verified Against Live TiDB Cloud (`fedonix_hrms`) — Phases 1–7 Complete (Not Yet Deployed to Production)
+**Current Phase:** Simplification Project — **Stage 7: Manual Browser QA & Owner Acceptance (Complete)**  
+**Status:** **READY FOR OWNER ACCEPTANCE** — Real-browser QA, responsive checks (`375px`/`768px`/`1440px`), and post-fix automated checks all passed on `fedonix_hrms_dev` (`fedonix_hrms` untouched). **Stopped — awaiting explicit owner approval before any production deployment or cutover.**
+
+### Simplification Project Reports (Stages 0–7 & Env Audit)
+- [ENV_CONFIGURATION_AUDIT.md](./ENV_CONFIGURATION_AUDIT.md) — Environment variable audit & minimal `.env.example` simplification
+- [STAGE_7_MANUAL_QA_REPORT.md](./STAGE_7_MANUAL_QA_REPORT.md) — Stage 7 real-browser QA report (`READY FOR OWNER ACCEPTANCE`)
+- [STAGE_6_REPORT.md](./STAGE_6_REPORT.md) — Stage 6 summary (`READY FOR PRODUCTION APPROVAL`)
+- [STAGE_6_FINAL_AUDIT.md](./STAGE_6_FINAL_AUDIT.md) — Functional, financial consistency, cleanup & responsive audit
+- [STAGE_6_SECURITY_AUDIT.md](./STAGE_6_SECURITY_AUDIT.md) — Security controls & browser bundle scan
+- [STAGE_6_PERFORMANCE_AUDIT.md](./STAGE_6_PERFORMANCE_AUDIT.md) — Measured query counts & bundle metrics
+- [PRODUCTION_CUTOVER_PLAN.md](./PRODUCTION_CUTOVER_PLAN.md) — Non-executing production cutover & rollback plan
+- [STAGE_5_REPORT.md](./STAGE_5_REPORT.md) — Stage 5 verification report (Company Finance aggregation, custom categories, Salary expenses, Dashboard)
+- [STAGE_4_REPORT.md](./STAGE_4_REPORT.md) — Stage 4 verification report (AES-256-GCM credentials, `/credentials` directory, Handover Note generator)
+- [STAGE_3_REPORT.md](./STAGE_3_REPORT.md) — Stage 3 verification report (Projects list, custom fields, unified workspace, BigInt Project Finance)
+- [STAGE_2_REPORT.md](./STAGE_2_REPORT.md) — Stage 2 verification report (cached auth, 5-item nav, `/users` governance, dev-DB tests)
+- [STAGE_1_REPORT.md](./STAGE_1_REPORT.md) — Stage 1 verification report (backup, DB separation, 12-table migration, 6-user seed, checks)
+- [SIMPLIFICATION_AUDIT.md](./SIMPLIFICATION_AUDIT.md) — Module-by-module and table-by-table audit
+- [SIMPLIFIED_ARCHITECTURE.md](./SIMPLIFIED_ARCHITECTURE.md) — Target 5-item navigation, direct projects, simplified AES-256-GCM credentials, unified finance, and handover note generator
+- [SIMPLIFIED_DATABASE_PLAN.md](./SIMPLIFIED_DATABASE_PLAN.md) — Reconciled 29 -> 12 table inventory and schema specification
+- [PERFORMANCE_AUDIT.md](./PERFORMANCE_AUDIT.md) — Root-cause analysis of TiDB latency, repeated auth queries, excessive revalidation, and large client bundles
+- [DATABASE_RESET_AND_BACKUP_PLAN.md](./DATABASE_RESET_AND_BACKUP_PLAN.md) — Safe backup, dev/prod DB separation, and controlled reset plan
+- [SIMPLIFICATION_IMPLEMENTATION_ROADMAP.md](./SIMPLIFICATION_IMPLEMENTATION_ROADMAP.md) — Staged implementation plan (Stages 1–6)
 
 ---
+
+## Previous Baseline (Phases 1–7, Frozen During Stage 0)
 
 ## Phase 6 Verification Summary
 

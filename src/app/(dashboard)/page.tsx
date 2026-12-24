@@ -1,33 +1,19 @@
 import Link from "next/link";
 import {
-  AlertCircle,
   ArrowRight,
-  CheckCircle2,
-  ClipboardCheck,
-  Clock,
-  CloudUpload,
-  Database,
+  Building2,
   FolderKanban,
-  Globe,
-  History,
-  Landmark,
-  Settings,
-  ShieldCheck,
+  KeyRound,
+  Plus,
   Users,
 } from "lucide-react";
-import { formatCalendarDate } from "@/lib/dates";
-import { formatPaiseToInr } from "@/lib/money";
-import { NAV_ITEMS } from "@/lib/navigation";
+import { formatPaiseToInr } from "@/lib/money-simplified";
 import { requirePageUser } from "@/server/auth/guards";
-import { getCompanyCashPosition } from "@/server/queries/company-finance";
-import { getFoundationSystemStatus } from "@/server/queries/foundation";
-import { getPhase7DashboardCounts } from "@/server/queries/portfolio";
-import { getPhase2DashboardMetrics } from "@/server/queries/projects";
+import { getSimplifiedDashboardData } from "@/server/queries/simplified-company-finance";
 import { Badge } from "@/components/ui/Badge";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/Card";
@@ -37,329 +23,240 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   const user = await requirePageUser();
-  const [cashSummary, status, metrics, phase7Counts] = await Promise.all([
-    getCompanyCashPosition(),
-    getFoundationSystemStatus(),
-    getPhase2DashboardMetrics(),
-    getPhase7DashboardCounts(),
-  ]);
-
-  const moduleShortcuts = NAV_ITEMS.filter((item) => item.id !== "dashboard");
+  const data = await getSimplifiedDashboardData();
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={`Welcome, ${user.displayName}`}
-        description="FEDONIX – Business Solutions internal workspace. Client and project operations are active alongside server-validated authentication, role enforcement, and audit logging."
+        description="FEDONIX internal operations and financial overview."
         badge={
           <Badge tone={user.role === "SUPER_ADMIN" ? "brand" : "info"}>
-            <ShieldCheck className="h-3 w-3" />
-            {user.role === "SUPER_ADMIN" ? "SUPER_ADMIN" : "MEMBER"}
+            {user.role}
           </Badge>
         }
         actions={
-          <>
-            <Link
-              href="/clients"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border-subtle bg-bg-elevated px-3.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
-            >
-              <Users className="h-3.5 w-3.5" />
-              Clients
-            </Link>
+          <div className="flex flex-wrap gap-2">
             <Link
               href="/projects"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-primary px-3.5 text-xs font-medium text-white shadow-[var(--shadow-brand-glow)] transition-colors hover:bg-brand-hover"
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-primary px-3.5 text-xs font-medium text-white hover:bg-brand-hover"
             >
-              <FolderKanban className="h-3.5 w-3.5" />
-              Projects
+              <Plus className="h-3.5 w-3.5" />
+              New Project / Payment
             </Link>
             <Link
-              href="/audit"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border-subtle bg-bg-elevated px-3.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
+              href="/company-finance"
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border-subtle bg-bg-elevated px-3.5 text-xs font-medium text-text-secondary hover:border-border-strong hover:text-text-primary"
             >
-              <History className="h-3.5 w-3.5" />
-              Audit History
+              <Building2 className="h-3.5 w-3.5" />
+              Add Company Expense
             </Link>
             <Link
-              href="/settings"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border-subtle bg-bg-elevated px-3.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
+              href="/credentials"
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border-subtle bg-bg-elevated px-3.5 text-xs font-medium text-text-secondary hover:border-border-strong hover:text-text-primary"
             >
-              <Settings className="h-3.5 w-3.5" />
-              Settings
+              <KeyRound className="h-3.5 w-3.5" />
+              Credentials
             </Link>
-          </>
+            {user.role === "SUPER_ADMIN" && (
+              <Link
+                href="/users"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border-subtle bg-bg-elevated px-3.5 text-xs font-medium text-text-secondary hover:border-border-strong hover:text-text-primary"
+              >
+                <Users className="h-3.5 w-3.5" />
+                Users
+              </Link>
+            )}
+          </div>
         }
       />
 
-      {/* Phase 2 Live Operations Metrics Strip */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-            Operations Overview
-          </h2>
-          <span className="font-mono text-[11px] text-text-muted">
-            IST Date: {formatCalendarDate(metrics.businessDate)}
-          </span>
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-          <Link href="/clients" className="group block">
-            <Card className="h-full transition-colors group-hover:border-brand-primary/50">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-                    Active Clients
-                  </span>
-                  <Users className="h-4 w-4 text-brand-accent" />
-                </div>
-                <p className="mt-3 font-mono text-2xl font-bold tabular-nums text-text-primary">
-                  {metrics.activeClients}
-                </p>
-                <p className="mt-1.5 text-xs text-text-muted">
-                  {metrics.archivedClients} archived preserved
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
+      {/* Compact Metrics Grid */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Active Projects
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-text-primary">
+              {data.activeProjects}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Completed Projects
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-status-positive">
+              {data.completedProjects}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Total Contract Value
+            </p>
+            <p className="mt-1.5 font-mono text-lg font-bold text-text-primary">
+              {formatPaiseToInr(data.totalContractPaise)}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Total Project Receipts
+            </p>
+            <p className="mt-1.5 font-mono text-lg font-bold text-status-positive">
+              {formatPaiseToInr(data.totalReceiptsPaise)}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Pending Project Amount
+            </p>
+            <p className="mt-1.5 font-mono text-lg font-bold text-status-warning">
+              {formatPaiseToInr(data.totalPendingPaise)}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Total Project Expenses
+            </p>
+            <p className="mt-1.5 font-mono text-lg font-bold text-status-danger">
+              {formatPaiseToInr(data.totalProjectExpensesPaise)}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Total Company Expenses
+            </p>
+            <p className="mt-1.5 font-mono text-lg font-bold text-status-danger">
+              {formatPaiseToInr(data.totalCompanyExpensesPaise)}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Net Cash Movement
+            </p>
+            <p
+              className={`mt-1.5 font-mono text-lg font-bold ${
+                data.companyNetCashMovementPaise >= 0
+                  ? "text-status-positive"
+                  : "text-status-danger"
+              }`}
+            >
+              {formatPaiseToInr(data.companyNetCashMovementPaise)}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
 
-          <Link href="/projects" className="group block">
-            <Card className="h-full transition-colors group-hover:border-brand-primary/50">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-                    Active Projects
-                  </span>
-                  <FolderKanban className="h-4 w-4 text-status-info" />
-                </div>
-                <p className="mt-3 font-mono text-2xl font-bold tabular-nums text-text-primary">
-                  {metrics.activeProjects}
-                </p>
-                <p className="mt-1.5 text-xs text-text-muted">
-                  In pipeline & active delivery
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
-          <Link href="/projects" className="group block">
-            <Card className="h-full transition-colors group-hover:border-status-warning/50">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-                    Due Soon (7d)
-                  </span>
-                  <Clock className="h-4 w-4 text-status-warning" />
-                </div>
-                <p className="mt-3 font-mono text-2xl font-bold tabular-nums text-status-warning">
-                  {metrics.dueSoonProjects}
-                </p>
-                <p className="mt-1.5 text-xs text-text-muted">
-                  Expected within 7 days
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
-          <Link href="/projects" className="group block">
-            <Card className="h-full transition-colors group-hover:border-status-danger/50">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-                    Overdue Active
-                  </span>
-                  <AlertCircle className="h-4 w-4 text-status-danger" />
-                </div>
-                <p
-                  className={`mt-3 font-mono text-2xl font-bold tabular-nums ${
-                    metrics.overdueActiveProjects > 0
-                      ? "text-status-danger"
-                      : "text-text-primary"
-                  }`}
+      {/* Recent Projects & Recent Transactions */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FolderKanban className="h-4 w-4 text-brand-accent" />
+              Recent Projects
+            </CardTitle>
+            <Link
+              href="/projects"
+              className="inline-flex items-center gap-1 text-xs font-medium text-brand-accent hover:underline"
+            >
+              View All
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {data.recentProjects.length === 0 ? (
+              <p className="py-4 text-center text-xs text-text-muted">
+                No projects yet.
+              </p>
+            ) : (
+              data.recentProjects.map((p) => (
+                <Link
+                  key={p.publicId}
+                  href={`/projects/${p.publicId}`}
+                  className="flex items-center justify-between rounded-lg border border-border-subtle bg-bg-canvas/60 px-3.5 py-2.5 text-xs hover:border-brand-primary/40"
                 >
-                  {metrics.overdueActiveProjects}
-                </p>
-                <p className="mt-1.5 text-xs text-text-muted">
-                  Past expected delivery date
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
-          <Link href="/portfolio" className="group block">
-            <Card className="h-full transition-colors group-hover:border-brand-primary/50">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-                    Portfolio
-                  </span>
-                  <Globe className="h-4 w-4 text-brand-accent" />
-                </div>
-                <p className="mt-3 font-mono text-2xl font-bold tabular-nums text-text-primary">
-                  {phase7Counts.publishedPortfolio}
-                </p>
-                <p className="mt-1.5 text-xs text-text-muted">
-                  {phase7Counts.draftPortfolio} draft(s)
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
-          <Link href="/handovers" className="group block">
-            <Card className="h-full transition-colors group-hover:border-status-positive/50">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-                    Handovers
-                  </span>
-                  <ClipboardCheck className="h-4 w-4 text-status-positive" />
-                </div>
-                <p className="mt-3 font-mono text-2xl font-bold tabular-nums text-text-primary">
-                  {phase7Counts.completedHandovers}
-                </p>
-                <p className="mt-1.5 text-xs text-text-muted">
-                  {phase7Counts.activeHandovers} in progress
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
-          <Link href="/projects?status=COMPLETED&archive=ALL" className="group block">
-            <Card className="h-full transition-colors group-hover:border-status-positive/50">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-                    Completed
-                  </span>
-                  <CheckCircle2 className="h-4 w-4 text-status-positive" />
-                </div>
-                <p className="mt-3 font-mono text-2xl font-bold tabular-nums text-status-positive">
-                  {metrics.completedProjects}
-                </p>
-                <p className="mt-1.5 text-xs text-text-muted">
-                  {metrics.archivedProjects} archived total
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-        </div>
-      </div>
-
-      {/* Core Foundation Status Strip (Preserved from Phase 1) */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Link href="/finance" className="group block">
-          <Card className="h-full transition-colors group-hover:border-brand-primary/50">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-                  Consolidated Company Cash
-                </span>
-                <Landmark className="h-4 w-4 text-brand-accent" />
-              </div>
-              <p className="mt-3 font-mono text-2xl font-bold tabular-nums text-text-primary">
-                {formatPaiseToInr(
-                  cashSummary.cashPosition.consolidatedBalancePaise,
-                )}
-              </p>
-              <p className="mt-1.5 text-xs text-text-muted">
-                {cashSummary.hasAnyOpeningBalanceConfigured
-                  ? `Opening baseline ${formatPaiseToInr(cashSummary.cashPosition.openingBalancePaise)} · Cash + Bank`
-                  : "Opening balance not yet configured · Configure in Cash Register"}
-              </p>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-                Access Scope
-              </span>
-              <ShieldCheck className="h-4 w-4 text-status-positive" />
-            </div>
-            <p className="mt-3 text-lg font-semibold text-text-primary">
-              {user.role === "SUPER_ADMIN"
-                ? "Full + Admin Controls"
-                : "All Company Modules"}
-            </p>
-            <p className="mt-1.5 text-xs text-text-muted">
-              {user.role === "SUPER_ADMIN"
-                ? "Operational modules + user & system management"
-                : "Full operational access across all projects & finances"}
-            </p>
+                  <div>
+                    <p className="font-semibold text-text-primary">{p.name}</p>
+                    <p className="text-text-muted">{p.status}</p>
+                  </div>
+                  <div className="text-right font-mono">
+                    <p className="text-status-positive">
+                      {formatPaiseToInr(p.receivedPaise)}
+                    </p>
+                    <p className="text-text-muted">
+                      of {formatPaiseToInr(p.contractAmountPaise)}
+                    </p>
+                  </div>
+                </Link>
+              ))
+            )}
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-                TiDB Database
-              </span>
-              <Database className="h-4 w-4 text-status-info" />
-            </div>
-            <div className="mt-3 flex items-center gap-2">
-              <Badge tone={status.databaseConfigured ? "positive" : "warning"}>
-                {status.databaseConfigured ? "Connected" : "Unconfigured"}
-              </Badge>
-            </div>
-            <p className="mt-2 text-xs text-text-muted">
-              Drizzle ORM + mysql2 pooled TLS connection
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-                Cloudinary Signing
-              </span>
-              <CloudUpload className="h-4 w-4 text-status-vault" />
-            </div>
-            <div className="mt-3 flex items-center gap-2">
-              <Badge tone={status.cloudinaryConfigured ? "positive" : "neutral"}>
-                {status.cloudinaryConfigured ? "Configured" : "Awaiting Keys"}
-              </Badge>
-            </div>
-            <p className="mt-2 text-xs text-text-muted">
-              Direct browser-to-Cloudinary upload architecture ready
-            </p>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Building2 className="h-4 w-4 text-brand-accent" />
+              Recent Financial Transactions
+            </CardTitle>
+            <Link
+              href="/company-finance"
+              className="inline-flex items-center gap-1 text-xs font-medium text-brand-accent hover:underline"
+            >
+              Company Finance
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {data.recentTransactions.length === 0 ? (
+              <p className="py-4 text-center text-xs text-text-muted">
+                No transactions yet.
+              </p>
+            ) : (
+              data.recentTransactions.map((tx) => (
+                <div
+                  key={tx.id}
+                  className="flex items-center justify-between rounded-lg border border-border-subtle bg-bg-canvas/60 px-3.5 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 pr-3">
+                    <p className="truncate font-medium text-text-primary">
+                      {tx.description}
+                    </p>
+                    <p className="text-text-muted">
+                      {tx.date} · {tx.category}
+                      {tx.projectName ? ` · ${tx.projectName}` : ""}
+                    </p>
+                  </div>
+                  <span
+                    className={`font-mono font-semibold shrink-0 ${
+                      tx.direction === "INFLOW"
+                        ? "text-status-positive"
+                        : "text-status-danger"
+                    }`}
+                  >
+                    {tx.direction === "INFLOW" ? "+" : "-"}
+                    {formatPaiseToInr(tx.amountPaise)}
+                  </span>
+                </div>
+              ))
+            )}
           </CardContent>
         </Card>
       </div>
-
-      {/* Workspace Modules Directory */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Application Modules</CardTitle>
-          <CardDescription>
-            All internal business modules mapped under the Phase 1 responsive
-            shell. Business logic for Phases 2–7 will be activated incrementally
-            after approval.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {moduleShortcuts.map((item) => (
-              <Link
-                key={item.id}
-                href={item.href}
-                className="group flex items-center justify-between rounded-lg border border-border-subtle bg-bg-canvas/60 px-4 py-3.5 transition-colors hover:border-brand-primary/50 hover:bg-bg-elevated/60"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-text-primary group-hover:text-brand-accent">
-                    {item.label}
-                  </p>
-                  <p className="mt-0.5 text-xs text-text-muted">
-                    {item.phaseLabel ? `Planned · ${item.phaseLabel}` : "Active"}
-                  </p>
-                </div>
-                <ArrowRight className="h-4 w-4 shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand-accent" />
-              </Link>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }

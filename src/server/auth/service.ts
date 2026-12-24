@@ -1,8 +1,12 @@
-import { and, count, eq, gte } from "drizzle-orm";
+import { and, count, eq, gte, sql } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
-import { auditLogs, users, type UserRole } from "@/db/schema";
+import type { UserRole } from "@/db/schema";
+import {
+  auditLogs as simplifiedAuditLogs,
+  users as simplifiedUsers,
+} from "@/db/schema/simplified";
 import { normalizeUsername } from "@/lib/validators/auth";
-import { AUDIT_ACTIONS, writeAuditLog } from "@/server/audit";
+import { AUDIT_ACTIONS, writeSimplifiedAuditLog } from "@/server/audit";
 import { verifyDummyPassword, verifyPassword } from "@/server/auth/password";
 import { createSession, revokeSessionByToken } from "@/server/auth/session";
 
@@ -33,7 +37,7 @@ export interface LoginStore {
   }): Promise<{ rawToken: string; sessionPublicId: string; expiresAt: Date }>;
   revokeExistingToken(rawToken: string): Promise<void>;
   updateLastLogin(userId: number, at: Date): Promise<void>;
-  recordAudit(entry: Parameters<typeof writeAuditLog>[0]): Promise<void>;
+  recordAudit(entry: Parameters<typeof writeSimplifiedAuditLog>[0]): Promise<void>;
 }
 
 export function createDrizzleLoginStore(dbOverride?: AppDatabase): LoginStore {
@@ -44,12 +48,12 @@ export function createDrizzleLoginStore(dbOverride?: AppDatabase): LoginStore {
       if (!ipAddress || ipAddress === "unknown") return 0;
       const rows = await db
         .select({ total: count() })
-        .from(auditLogs)
+        .from(simplifiedAuditLogs)
         .where(
           and(
-            eq(auditLogs.action, AUDIT_ACTIONS.AUTH_LOGIN_FAILED),
-            eq(auditLogs.ipAddress, ipAddress),
-            gte(auditLogs.createdAt, since),
+            eq(simplifiedAuditLogs.action, AUDIT_ACTIONS.AUTH_LOGIN_FAILED),
+            sql`JSON_UNQUOTE(JSON_EXTRACT(${simplifiedAuditLogs.metadataJson}, '$.ipAddress')) = ${ipAddress}`,
+            gte(simplifiedAuditLogs.createdAt, since),
           ),
         );
       return Number(rows[0]?.total ?? 0);
@@ -58,13 +62,13 @@ export function createDrizzleLoginStore(dbOverride?: AppDatabase): LoginStore {
     async countRecentFailedByUsername(username, since) {
       const rows = await db
         .select({ total: count() })
-        .from(auditLogs)
+        .from(simplifiedAuditLogs)
         .where(
           and(
-            eq(auditLogs.action, AUDIT_ACTIONS.AUTH_LOGIN_FAILED),
-            eq(auditLogs.entityType, "AUTH_ATTEMPT"),
-            eq(auditLogs.entityId, username),
-            gte(auditLogs.createdAt, since),
+            eq(simplifiedAuditLogs.action, AUDIT_ACTIONS.AUTH_LOGIN_FAILED),
+            eq(simplifiedAuditLogs.entityType, "AUTH_ATTEMPT"),
+            eq(simplifiedAuditLogs.entityId, username),
+            gte(simplifiedAuditLogs.createdAt, since),
           ),
         );
       return Number(rows[0]?.total ?? 0);
@@ -73,16 +77,16 @@ export function createDrizzleLoginStore(dbOverride?: AppDatabase): LoginStore {
     async findUserByUsername(username) {
       const rows = await db
         .select({
-          id: users.id,
-          publicId: users.publicId,
-          username: users.username,
-          displayName: users.displayName,
-          passwordHash: users.passwordHash,
-          role: users.role,
-          isActive: users.isActive,
+          id: simplifiedUsers.id,
+          publicId: simplifiedUsers.publicId,
+          username: simplifiedUsers.username,
+          displayName: simplifiedUsers.displayName,
+          passwordHash: simplifiedUsers.passwordHash,
+          role: simplifiedUsers.role,
+          isActive: simplifiedUsers.isActive,
         })
-        .from(users)
-        .where(eq(users.username, username))
+        .from(simplifiedUsers)
+        .where(eq(simplifiedUsers.username, username))
         .limit(1);
       return rows[0] ?? null;
     },
@@ -97,13 +101,13 @@ export function createDrizzleLoginStore(dbOverride?: AppDatabase): LoginStore {
 
     async updateLastLogin(userId, at) {
       await db
-        .update(users)
+        .update(simplifiedUsers)
         .set({ lastLoginAt: at })
-        .where(eq(users.id, userId));
+        .where(eq(simplifiedUsers.id, userId));
     },
 
     async recordAudit(entry) {
-      await writeAuditLog(entry, db);
+      await writeSimplifiedAuditLog(entry, db);
     },
   };
 }

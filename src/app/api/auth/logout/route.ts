@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { isDatabaseConfigured } from "@/lib/env";
-import { AUDIT_ACTIONS, writeAuditLog } from "@/server/audit";
+import { AUDIT_ACTIONS, writeSimplifiedAuditLog } from "@/server/audit";
 import {
   getRequestContextFromRequest,
   verifyCsrfOrigin,
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       await revokeSessionByToken(rawToken);
 
       if (user) {
-        await writeAuditLog({
+        await writeSimplifiedAuditLog({
           actorUserId: user.id,
           actorUsername: user.username,
           actorRole: user.role,

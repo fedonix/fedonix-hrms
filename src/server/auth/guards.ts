@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isDatabaseConfigured } from "@/lib/env";
@@ -55,25 +56,36 @@ export function assertSuperAdmin(
 }
 
 /**
+ * Request-scoped cached session resolution.
+ * Uses React `cache()` so layouts, pages, and parallel server queries within
+ * the same HTTP request reuse one DB session lookup without cross-request leakage.
+ */
+const resolveCurrentUserForRequest = cache(
+  async (): Promise<AuthenticatedUser | null> => {
+    if (!isDatabaseConfigured()) {
+      return null;
+    }
+
+    const cookieStore = await cookies();
+    const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    if (!rawToken) {
+      return null;
+    }
+
+    try {
+      return await validateSessionToken(rawToken);
+    } catch {
+      return null;
+    }
+  },
+);
+
+/**
  * Returns the currently authenticated active user from the HttpOnly session cookie,
  * or null if unauthenticated, expired, revoked, deactivated, or DB unconfigured.
  */
 export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
-  if (!isDatabaseConfigured()) {
-    return null;
-  }
-
-  const cookieStore = await cookies();
-  const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!rawToken) {
-    return null;
-  }
-
-  try {
-    return await validateSessionToken(rawToken);
-  } catch {
-    return null;
-  }
+  return resolveCurrentUserForRequest();
 }
 
 /**

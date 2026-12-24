@@ -3,29 +3,17 @@ import type { UserRole } from "@/db/schema";
 export type NavIconKey =
   | "dashboard"
   | "projects"
-  | "clients"
-  | "employees"
-  | "vault"
-  | "project-finance"
+  | "credentials"
   | "company-finance"
-  | "company-expenses"
-  | "company-income"
-  | "cash-register"
-  | "salaries"
-  | "portfolio"
-  | "handovers"
-  | "reports"
-  | "audit"
-  | "settings";
+  | "users";
 
 export interface NavItem {
   id: string;
   label: string;
   href: string;
   icon: NavIconKey;
-  group: "Overview" | "Operations" | "Finance" | "Governance";
+  group: "Workspace" | "Administration";
   exact?: boolean;
-  phaseLabel?: string;
   superAdminOnly?: boolean;
   adminBadge?: string;
 }
@@ -36,7 +24,7 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Dashboard",
     href: "/",
     icon: "dashboard",
-    group: "Overview",
+    group: "Workspace",
     exact: true,
   },
   {
@@ -44,116 +32,34 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Projects",
     href: "/projects",
     icon: "projects",
-    group: "Operations",
+    group: "Workspace",
   },
   {
-    id: "clients",
-    label: "Clients",
-    href: "/clients",
-    icon: "clients",
-    group: "Operations",
-  },
-  {
-    id: "employees",
-    label: "Employees",
-    href: "/employees",
-    icon: "employees",
-    group: "Operations",
-  },
-  {
-    id: "vault",
-    label: "Credential Vault",
+    id: "credentials",
+    label: "Credentials",
     href: "/credentials",
-    icon: "vault",
-    group: "Operations",
-  },
-  {
-    id: "portfolio",
-    label: "Portfolio",
-    href: "/portfolio",
-    icon: "portfolio",
-    group: "Operations",
-  },
-  {
-    id: "handovers",
-    label: "Handovers",
-    href: "/handovers",
-    icon: "handovers",
-    group: "Operations",
+    icon: "credentials",
+    group: "Workspace",
   },
   {
     id: "company-finance",
     label: "Company Finance",
-    href: "/finance",
+    href: "/company-finance",
     icon: "company-finance",
-    group: "Finance",
-    exact: true,
+    group: "Workspace",
   },
   {
-    id: "project-finance",
-    label: "Project Finance",
-    href: "/finance/projects",
-    icon: "project-finance",
-    group: "Finance",
-  },
-  {
-    id: "company-expenses",
-    label: "Company Expenses",
-    href: "/finance/company-expenses",
-    icon: "company-expenses",
-    group: "Finance",
-  },
-  {
-    id: "company-income",
-    label: "Other Income",
-    href: "/finance/income",
-    icon: "company-income",
-    group: "Finance",
-  },
-  {
-    id: "cash-register",
-    label: "Cash Register",
-    href: "/finance/cash-register",
-    icon: "cash-register",
-    group: "Finance",
-  },
-  {
-    id: "salaries",
-    label: "Salaries",
-    href: "/finance/salaries",
-    icon: "salaries",
-    group: "Finance",
-  },
-  {
-    id: "reports",
-    label: "Reports",
-    href: "/finance/reports",
-    icon: "reports",
-    group: "Finance",
-  },
-  {
-    id: "audit",
-    label: "Audit History",
-    href: "/audit",
-    icon: "audit",
-    group: "Governance",
-  },
-  {
-    id: "settings",
-    label: "Settings",
-    href: "/settings",
-    icon: "settings",
-    group: "Governance",
-    adminBadge: "Admin Controls",
+    id: "users",
+    label: "Users",
+    href: "/users",
+    icon: "users",
+    group: "Administration",
+    superAdminOnly: true,
+    adminBadge: "Super Admin",
   },
 ];
 
-export const NAV_GROUPS = [
-  "Overview",
-  "Operations",
-  "Finance",
-  "Governance",
-] as const;
+export const NAV_GROUPS = ["Workspace", "Administration"] as const;
 
 export function getNavigationForRole(role: UserRole): NavItem[] {
   return NAV_ITEMS.filter((item) => {
