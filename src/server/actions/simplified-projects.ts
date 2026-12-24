@@ -204,8 +204,10 @@ export async function updateSimplifiedProjectAction(
       );
     });
 
+    revalidatePath("/");
     revalidatePath("/projects");
     revalidatePath(`/projects/${parsed.data.projectPublicId}`);
+    revalidatePath("/company-finance");
 
     return {
       ok: true,
@@ -493,8 +495,10 @@ export async function addProjectPaymentAction(
       );
     });
 
+    revalidatePath("/");
     revalidatePath("/projects");
     revalidatePath(`/projects/${parsed.data.projectPublicId}`);
+    revalidatePath("/company-finance");
 
     return {
       ok: true,
@@ -720,8 +724,10 @@ export async function addProjectExpenseAction(
       );
     });
 
+    revalidatePath("/");
     revalidatePath("/projects");
     revalidatePath(`/projects/${parsed.data.projectPublicId}`);
+    revalidatePath("/company-finance");
 
     return {
       ok: true,
@@ -786,7 +792,9 @@ export async function updateProjectExpenseAction(
       })
       .where(eq(projectExpenses.id, existing.id));
 
+    revalidatePath("/");
     revalidatePath("/projects");
+    revalidatePath("/company-finance");
 
     return {
       ok: true,
@@ -841,7 +849,9 @@ export async function deleteProjectExpenseAction(
       );
     });
 
+    revalidatePath("/");
     revalidatePath("/projects");
+    revalidatePath("/company-finance");
 
     return { ok: true, message: "Expense deleted." };
   } catch (error) {
