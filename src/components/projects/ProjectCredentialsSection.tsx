@@ -55,7 +55,7 @@ function emptyDraftFields(): DraftField[] {
       publicId: null,
       fieldName: "Password",
       fieldValue: "",
-      isSensitive: true,
+      isSensitive: false,
       keepExistingSecret: false,
     },
   ];

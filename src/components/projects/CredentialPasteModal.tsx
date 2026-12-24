@@ -61,7 +61,7 @@ function createBlankGroup(index: number): ParsedCredentialGroup {
         id: nextManualId("field"),
         fieldName: "Password",
         fieldValue: "",
-        isSensitive: true,
+        isSensitive: false,
       },
     ],
     warnings: [],

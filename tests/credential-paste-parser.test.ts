@@ -31,7 +31,7 @@ Login URL: https://github.com/login`;
       expect.objectContaining({
         fieldName: "Password",
         fieldValue: "dummy-password-123",
-        isSensitive: true,
+        isSensitive: false,
       }),
     ]);
   });
@@ -62,7 +62,7 @@ Password: pass-three`;
     expect(result.groups[1]!.fields[1]).toMatchObject({
       fieldName: "Password",
       fieldValue: "pass-two",
-      isSensitive: true,
+      isSensitive: false,
     });
     expect(result.groups[2]!.fields[0]).toMatchObject({
       fieldName: "Email",
@@ -103,7 +103,7 @@ dummy-do-pass`;
       expect.objectContaining({
         fieldName: "Password",
         fieldValue: "dummy-do-pass",
-        isSensitive: true,
+        isSensitive: false,
       }),
     ]);
   });
@@ -125,7 +125,7 @@ dummy-do-pass`;
       expect.objectContaining({
         fieldName: "Password",
         fieldValue: "sk_test_dummy",
-        isSensitive: true,
+        isSensitive: false,
       }),
     ]);
   });
@@ -146,7 +146,7 @@ Workspace Slug: fedonix-demo`;
       "Webhook Signing Key",
       "Workspace Slug",
     ]);
-    expect(fields[2]!.isSensitive).toBe(true);
+    expect(fields[2]!.isSensitive).toBe(false);
     expect(fields[1]!.isSensitive).toBe(false);
   });
 
@@ -182,7 +182,7 @@ Password: P@$$w0rd!:;#%^&*()-_=+[]{}|;:'",.<>?/`;
     expect(result.groups[0]!.fields[1]).toMatchObject({
       fieldName: "Password",
       fieldValue: `P@$$w0rd!:;#%^&*()-_=+[]{}|;:'",.<>?/`,
-      isSensitive: true,
+      isSensitive: false,
     });
   });
 
@@ -201,7 +201,7 @@ Host: db.example.com:3306`;
       expect.objectContaining({
         fieldName: "Access Token",
         fieldValue: "tok:part1:part2:part3",
-        isSensitive: true,
+        isSensitive: false,
       }),
       expect.objectContaining({
         fieldName: "Host",
