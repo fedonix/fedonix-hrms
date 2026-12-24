@@ -7,6 +7,7 @@ import {
   projectExpenses,
   projectPayments,
   projects,
+  users,
 } from "@/db/schema/simplified";
 import { isDatabaseConfigured } from "@/lib/env";
 import {
@@ -82,6 +83,19 @@ export interface CompanyFinanceWorkspaceDto {
   monthlySummaries: MonthlySummaryDto[];
 }
 
+export interface QuickProjectOptionDto {
+  publicId: string;
+  name: string;
+  status: string;
+  bdaExecutiveName: string | null;
+}
+
+export interface ActiveMemberOptionDto {
+  publicId: string;
+  displayName: string;
+  role: string;
+}
+
 export interface SimplifiedDashboardDto {
   activeProjects: number;
   completedProjects: number;
@@ -100,6 +114,9 @@ export interface SimplifiedDashboardDto {
   }>;
   recentTransactions: UnifiedTransactionDto[];
   activeCategories: ExpenseCategoryDto[];
+  quickProjects: QuickProjectOptionDto[];
+  activeMembers: ActiveMemberOptionDto[];
+  bdaExecutives: string[];
 }
 
 export async function getCompanyFinanceWorkspace(
@@ -502,6 +519,9 @@ export async function getSimplifiedDashboardData(): Promise<SimplifiedDashboardD
       recentProjects: [],
       recentTransactions: [],
       activeCategories: [],
+      quickProjects: [],
+      activeMembers: [],
+      bdaExecutives: [],
     };
   }
 
@@ -518,12 +538,14 @@ export async function getSimplifiedDashboardData(): Promise<SimplifiedDashboardD
     recentPeRows,
     recentCeRows,
     activeCategories,
+    activeMembers,
   ] = await Promise.all([
     db
       .select({
         publicId: projects.publicId,
         name: projects.name,
         status: projects.status,
+        bdaExecutiveName: projects.bdaExecutiveName,
         contractAmountPaise: projects.contractAmountPaise,
         receivedPaise: sql<string>`COALESCE(SUM(${projectPayments.amountPaise}), 0)`,
       })
@@ -628,6 +650,16 @@ export async function getSimplifiedDashboardData(): Promise<SimplifiedDashboardD
       .from(companyExpenseCategories)
       .where(eq(companyExpenseCategories.isActive, true))
       .orderBy(asc(companyExpenseCategories.id)),
+
+    db
+      .select({
+        publicId: users.publicId,
+        displayName: users.displayName,
+        role: users.role,
+      })
+      .from(users)
+      .where(eq(users.isActive, true))
+      .orderBy(asc(users.displayName)),
   ]);
 
   let activeProjects = 0;
@@ -711,6 +743,28 @@ export async function getSimplifiedDashboardData(): Promise<SimplifiedDashboardD
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 8);
 
+  const bdaSet = new Map<string, string>();
+  for (const r of projTotalsRows) {
+    const trimmed = r.bdaExecutiveName?.trim();
+    if (trimmed && !bdaSet.has(trimmed.toLowerCase())) {
+      bdaSet.set(trimmed.toLowerCase(), trimmed);
+    }
+  }
+
+  const quickProjects: QuickProjectOptionDto[] = projTotalsRows
+    .filter((r) => r.status !== "ARCHIVED")
+    .map((r) => ({
+      publicId: r.publicId,
+      name: r.name,
+      status: r.status,
+      bdaExecutiveName: r.bdaExecutiveName,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const bdaExecutives = Array.from(bdaSet.values()).sort((a, b) =>
+    a.localeCompare(b),
+  );
+
   return {
     activeProjects,
     completedProjects,
@@ -729,5 +783,8 @@ export async function getSimplifiedDashboardData(): Promise<SimplifiedDashboardD
     })),
     recentTransactions,
     activeCategories,
+    quickProjects,
+    activeMembers,
+    bdaExecutives,
   };
 }
