@@ -3,6 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import {
   Check,
+  ClipboardPaste,
   Copy,
   ExternalLink,
   Eye,
@@ -13,6 +14,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { CredentialPasteModal } from "@/components/projects/CredentialPasteModal";
 import {
   copyAllCredentialDetailsAction,
   createSimplifiedCredentialAction,
@@ -73,6 +75,9 @@ export function ProjectCredentialsSection({
     type: "ok" | "error";
     text: string;
   } | null>(null);
+
+  // Paste & Auto-Fill modal state
+  const [pasteModalOpen, setPasteModalOpen] = useState(false);
 
   // Add / Edit form state
   const [formMode, setFormMode] = useState<"add" | "edit" | null>(null);
@@ -277,10 +282,24 @@ export function ProjectCredentialsSection({
             by default.
           </p>
         </div>
-        <Button type="button" size="sm" onClick={openAddForm}>
-          <Plus className="h-4 w-4" />
-          Add Credential
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setFeedback(null);
+              setPasteModalOpen(true);
+            }}
+          >
+            <ClipboardPaste className="h-4 w-4" />
+            Paste & Auto-Fill
+          </Button>
+          <Button type="button" size="sm" onClick={openAddForm}>
+            <Plus className="h-4 w-4" />
+            Add Credential
+          </Button>
+        </div>
       </div>
 
       {formMode && (
@@ -610,6 +629,18 @@ export function ProjectCredentialsSection({
           ))}
         </div>
       )}
+      <CredentialPasteModal
+        open={pasteModalOpen}
+        onClose={() => setPasteModalOpen(false)}
+        projectPublicId={projectPublicId}
+        onCredentialsSaved={(created) => {
+          onCredentialsChange([...created, ...credentials]);
+          setFeedback({
+            type: "ok",
+            text: `Saved ${created.length} credential${created.length === 1 ? "" : "s"} to project vault.`,
+          });
+        }}
+      />
     </div>
   );
 }
