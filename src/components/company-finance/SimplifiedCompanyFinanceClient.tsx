@@ -487,59 +487,32 @@ export function SimplifiedCompanyFinanceClient({
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Card>
+      {/* Headline Totals: Total Income, Total Expenses, Net Cash Movement */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Card className="border-status-positive/30">
           <CardContent className="p-4">
             <p className="text-[11px] uppercase tracking-wider text-text-muted">
-              Project Income Received
+              Total Income
             </p>
-            <p className="mt-1.5 font-mono text-xl font-bold text-status-positive">
-              {formatPaiseToInr(summary.projectIncomePaise)}
+            <p className="mt-1.5 font-mono text-2xl font-bold text-status-positive">
+              {formatPaiseToInr(summary.totalIncomePaise)}
+            </p>
+            <p className="mt-1 text-xs text-text-muted">
+              Project + Company Income
             </p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-status-danger/30">
           <CardContent className="p-4">
             <p className="text-[11px] uppercase tracking-wider text-text-muted">
-              Company Income (Other)
+              Total Expenses
             </p>
-            <p className="mt-1.5 font-mono text-xl font-bold text-status-positive">
-              {formatPaiseToInr(summary.companyIncomePaise)}
+            <p className="mt-1.5 font-mono text-2xl font-bold text-status-danger">
+              {formatPaiseToInr(summary.totalExpensesPaise)}
             </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-[11px] uppercase tracking-wider text-text-muted">
-              Project Expenses
-            </p>
-            <p className="mt-1.5 font-mono text-xl font-bold text-status-danger">
-              {formatPaiseToInr(summary.projectExpensesPaise)}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-[11px] uppercase tracking-wider text-text-muted">
-              Company Expenses
-            </p>
-            <p className="mt-1.5 font-mono text-xl font-bold text-status-danger">
-              {formatPaiseToInr(summary.companyExpensesPaise)}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-[11px] uppercase tracking-wider text-text-muted">
-              Salaries Paid
-            </p>
-            <p className="mt-1.5 font-mono text-xl font-bold text-text-primary">
-              {formatPaiseToInr(summary.salariesPaidPaise)}
+            <p className="mt-1 text-xs text-text-muted">
+              Project + Company Expenses
             </p>
           </CardContent>
         </Card>
@@ -550,13 +523,74 @@ export function SimplifiedCompanyFinanceClient({
               Net Cash Movement
             </p>
             <p
-              className={`mt-1.5 font-mono text-xl font-bold ${
+              className={`mt-1.5 font-mono text-2xl font-bold ${
                 summary.companyNetCashMovementPaise >= 0
                   ? "text-status-positive"
                   : "text-status-danger"
               }`}
             >
               {formatPaiseToInr(summary.companyNetCashMovementPaise)}
+            </p>
+            <p className="mt-1 text-xs text-text-muted">
+              Total Income − Total Expenses
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Breakdown Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Project Income Received
+            </p>
+            <p className="mt-1.5 font-mono text-lg font-bold text-status-positive">
+              {formatPaiseToInr(summary.projectIncomePaise)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Company Income (Other)
+            </p>
+            <p className="mt-1.5 font-mono text-lg font-bold text-status-positive">
+              {formatPaiseToInr(summary.companyIncomePaise)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Project Expenses
+            </p>
+            <p className="mt-1.5 font-mono text-lg font-bold text-status-danger">
+              {formatPaiseToInr(summary.projectExpensesPaise)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Company Expenses
+            </p>
+            <p className="mt-1.5 font-mono text-lg font-bold text-status-danger">
+              {formatPaiseToInr(summary.companyExpensesPaise)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider text-text-muted">
+              Salaries Paid
+            </p>
+            <p className="mt-1.5 font-mono text-lg font-bold text-text-primary">
+              {formatPaiseToInr(summary.salariesPaidPaise)}
             </p>
           </CardContent>
         </Card>
@@ -1162,6 +1196,8 @@ export function SimplifiedCompanyFinanceClient({
                 <thead>
                   <tr className="border-b border-border-subtle text-text-muted">
                     <th className="py-2 pr-4">Month</th>
+                    <th className="py-2 pr-4">Total Income</th>
+                    <th className="py-2 pr-4">Total Expenses</th>
                     <th className="py-2 pr-4">Project Income</th>
                     <th className="py-2 pr-4">Company Income</th>
                     <th className="py-2 pr-4">Project Expenses</th>
@@ -1174,6 +1210,16 @@ export function SimplifiedCompanyFinanceClient({
                     <tr key={m.month}>
                       <td className="py-2.5 pr-4 font-mono font-semibold text-text-primary">
                         {m.month}
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono font-semibold text-status-positive">
+                        {formatPaiseToInr(
+                          m.projectIncomePaise + m.companyIncomePaise,
+                        )}
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono font-semibold text-status-danger">
+                        {formatPaiseToInr(
+                          m.projectExpensesPaise + m.companyExpensesPaise,
+                        )}
                       </td>
                       <td className="py-2.5 pr-4 font-mono text-status-positive">
                         {formatPaiseToInr(m.projectIncomePaise)}
