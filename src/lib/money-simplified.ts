@@ -79,15 +79,19 @@ export function calculateSimplifiedProjectFinance(input: {
 export interface CompanyFinanceSummary {
   projectIncomePaise: number;
   companyIncomePaise: number;
+  totalIncomePaise: number;
   projectExpensesPaise: number;
   companyExpensesPaise: number;
+  totalExpensesPaise: number;
   salariesPaidPaise: number;
   companyNetCashMovementPaise: number;
 }
 
 /**
  * Pure BigInt integer-paise calculation for Stage 5 Company Finance.
- * - companyNetCashMovement = projectIncome + companyIncome - projectExpenses - companyExpenses
+ * - totalIncome = projectIncome + companyIncome
+ * - totalExpenses = projectExpenses + companyExpenses
+ * - companyNetCashMovement = totalIncome - totalExpenses
  * Keeps project income, company income, project expenses, company expenses, salaries,
  * and net cash movement strictly distinct.
  */
@@ -100,16 +104,20 @@ export function calculateCompanyFinanceSummary(input: {
 }): CompanyFinanceSummary {
   const projIncome = BigInt(input.projectIncomePaise);
   const compIncome = BigInt(input.companyIncomePaise ?? 0);
+  const totalIncome = projIncome + compIncome;
   const projExp = BigInt(input.projectExpensesPaise);
   const compExp = BigInt(input.companyExpensesPaise);
+  const totalExpenses = projExp + compExp;
   const salaries = BigInt(input.salariesPaidPaise);
-  const netCashMovement = projIncome + compIncome - projExp - compExp;
+  const netCashMovement = totalIncome - totalExpenses;
 
   return {
     projectIncomePaise: Number(projIncome),
     companyIncomePaise: Number(compIncome),
+    totalIncomePaise: Number(totalIncome),
     projectExpensesPaise: Number(projExp),
     companyExpensesPaise: Number(compExp),
+    totalExpensesPaise: Number(totalExpenses),
     salariesPaidPaise: Number(salaries),
     companyNetCashMovementPaise: Number(netCashMovement),
   };

@@ -36,6 +36,8 @@ describe("Stage 5 — Company Finance Calculations & Date Bounds", () => {
     });
 
     expect(summary.companyIncomePaise).toBe(50_000_00);
+    expect(summary.totalIncomePaise).toBe(150_000_00);
+    expect(summary.totalExpensesPaise).toBe(50_000_00);
     expect(summary.companyNetCashMovementPaise).toBe(100_000_00);
   });
 
