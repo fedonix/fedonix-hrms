@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ClipboardPaste,
   Copy,
   ExternalLink,
   Eye,
@@ -30,6 +31,7 @@ import type {
   ProjectCredentialsGroupDto,
   SimplifiedCredentialDto,
 } from "@/server/queries/simplified-credentials";
+import { CredentialPasteModal } from "@/components/projects/CredentialPasteModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
@@ -82,6 +84,7 @@ export function SimplifiedCredentialsDirectoryClient({
     null,
   );
   const [openedDirectlyAsAdd, setOpenedDirectlyAsAdd] = useState(false);
+  const [pasteProjectId, setPasteProjectId] = useState<string | null>(null);
 
   // Credential form state
   const [editingCredId, setEditingCredId] = useState<string | null>(null);
@@ -422,7 +425,17 @@ export function SimplifiedCredentialsDirectoryClient({
                     className="flex-1"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Add Credential
+                    Add
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    title="Paste & Auto-Fill multiple credentials"
+                    onClick={() => setPasteProjectId(g.projectPublicId)}
+                  >
+                    <ClipboardPaste className="h-3.5 w-3.5" />
+                    Paste
                   </Button>
                 </div>
               </CardContent>
@@ -453,16 +466,31 @@ export function SimplifiedCredentialsDirectoryClient({
                   Open Project Workspace
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() =>
-                    openAddForProject(activeGroup.projectPublicId, false)
-                  }
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add Credential
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      const pid = activeGroup.projectPublicId;
+                      closeModal();
+                      setPasteProjectId(pid);
+                    }}
+                  >
+                    <ClipboardPaste className="h-3.5 w-3.5" />
+                    Paste & Auto-Fill
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() =>
+                      openAddForProject(activeGroup.projectPublicId, false)
+                    }
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Credential
+                  </Button>
+                </div>
               </div>
 
               {deleteId && (
@@ -804,6 +832,33 @@ export function SimplifiedCredentialsDirectoryClient({
           )}
         </div>
       </Modal>
+
+      {/* Paste & Auto-Fill Multiple Credentials Modal */}
+      {pasteProjectId && (
+        <CredentialPasteModal
+          open={Boolean(pasteProjectId)}
+          onClose={() => setPasteProjectId(null)}
+          projectPublicId={pasteProjectId}
+          onCredentialsSaved={(created) => {
+            const targetId = pasteProjectId;
+            setGroups((prev) =>
+              prev.map((g) =>
+                g.projectPublicId === targetId
+                  ? { ...g, credentials: [...created, ...g.credentials] }
+                  : g,
+              ),
+            );
+            setPasteProjectId(null);
+            setActiveProjectId(targetId);
+            setModalView("list");
+            setFeedback({
+              type: "ok",
+              text: `${created.length} credential${created.length === 1 ? "" : "s"} saved from paste.`,
+            });
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }
